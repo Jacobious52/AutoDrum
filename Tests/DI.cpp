@@ -1,0 +1,91 @@
+// Offline entry point for Tools/check_di.py. The detector, clock, drum
+// samples and mixer are the ones used during a live jam. No audio devices.
+#include "Jam.hpp"
+using namespace ad;
+
+namespace {
+struct Trace final : Observer {
+    int *events;
+    int count = 0, capacity;
+    Trace(int *out, int size) : events(out), capacity(size) {}
+    void push(int frame, int instrument, int value) {
+        if (count < capacity) {
+            events[3 * count] = frame;
+            events[3 * count + 1] = instrument;
+            events[3 * count + 2] = value;
+        }
+        ++count;
+    }
+    void note(Hit h) override { push(int(h.frame), h.drum, h.velocity); }
+};
+}
+
+// Trace conventions: -1 pick, -2 tempo in thousandths of a BPM, -3 phase,
+// -4 Smart starts (1) or leaves (0) lead accompaniment.
+// Optional output is left/right monitor followed by the isolated drum stem.
+extern "C" int replayDIWithIntensity(const float *audio, int frames, int rate, const float *settings,
+                                     int *events, int capacity, float *output, float *stats,
+                                     float intensity) {
+    static Kit kit;
+    static const bool loaded = kit.load("Resources/Forge.adk");
+    if (!loaded || rate < 16000 || rate > 192000 || frames <= 0)
+        return -1;
+    auto p = defaults;
+    p.tempoMode = int(settings[0]);
+    p.bpm = settings[1];
+    p.pedal = int(settings[2]);
+    p.style = int(settings[3]);
+    p.threshold = settings[4];
+    p.lockTempo = int(settings[5]);
+    p.drums = settings[6];
+    p.punch = settings[7];
+    p.fills = settings[8];
+    p.humanize = settings[9];
+    p.energy = intensity;
+    p.monitor = output ? 2 : 0;
+    p.guitar = .90f;
+    Trace trace(events, capacity);
+    Jam jam;
+    jam.reset(rate, &kit, &trace);
+    jam.set(p);
+    float peak = 0;
+    double power = 0;
+    for (int i = 0; i < frames; ++i) {
+        const auto before = jam.view.picks;
+        const float bpm = jam.view.bpm;
+        const int phase = jam.view.phase;
+        const bool lead = jam.view.lead;
+        float l, r, dl, dr;
+        if (!std::isfinite(audio[i]))
+            return -2;
+        jam.render(clamp(audio[i], -1.f, 1.f), l, r, dl, dr);
+        if (!std::isfinite(l + r + dl + dr) || std::max(std::abs(l), std::abs(r)) > .941f)
+            return -3;
+        if (before != jam.view.picks)
+            trace.push(i, -1, 0);
+        if (bpm != jam.view.bpm)
+            trace.push(i, -2, int(std::lround(jam.view.bpm * 1000)));
+        if (phase != jam.view.phase)
+            trace.push(i, -3, jam.view.phase);
+        if (lead != jam.view.lead)
+            trace.push(i, -4, jam.view.lead);
+        if (output) {
+            *output++ = l;
+            *output++ = r;
+            *output++ = dl;
+            *output++ = dr;
+        }
+        peak = std::max({peak, std::abs(dl), std::abs(dr)});
+        power += dl * dl + dr * dr;
+    }
+    stats[0] = peak;
+    stats[1] = float(std::sqrt(power / (2. * frames)));
+    return trace.count <= capacity ? trace.count : -4;
+}
+
+// Preserve the original entry point for existing ten-parameter replay tools.
+extern "C" int replayDI(const float *audio, int frames, int rate, const float *settings,
+                        int *events, int capacity, float *output, float *stats) {
+    return replayDIWithIntensity(audio, frames, rate, settings, events, capacity, output, stats,
+                                 defaults.energy);
+}

@@ -1,0 +1,160 @@
+# AutoDrum guide
+
+[Download AutoDrum](https://github.com/Jacobious52/AutoDrum/releases/latest) · [First jam](#first-jam-with-nano-cortex) · [Troubleshooting](#playing-and-tuning) · [Video](#record-a-video) · [WAV and MIDI](#record-audio-and-midi) · [Development](#development)
+
+## First jam with Nano Cortex
+
+1. Plug your guitar into the pedal's instrument input and connect the pedal to the Mac by USB. Leave the Nano's usual guitar monitoring on.
+2. Select **Nano Cortex → Dry Input 1** under Guitar. Keep **Guitar monitor → Off** so you hear only the pedal's guitar tone.
+3. Set **Drum output → Nano Cortex**. Start with the physical listening volume low. Click a drum to test a single hit or press **Preview** to hear a sample groove. Stop Preview before starting live input.
+4. For a heavy backbeat, select **Groove → Half-time** with **Lock tempo** on. Press **Start Jam** or **Space**. Allow microphone access if prompted. macOS uses this permission for USB audio interfaces too. Start with four to eight even chugs.
+5. When the header shows **Tempo locked**, try a lead on the same low string. Let the notes ring and watch **Smart** switch from **Rhythm** to **Lead** as the kick makes space. Go back to palm mutes to bring the double pedal back in. The snare keeps time throughout.
+6. Press **R** to learn a new groove. **Space** stops the kit and closes the input.
+
+AutoDrum routes drum playback to USB 1–2. On a Nano these are labeled *To Output 1L* and *To Output 2R*. USB 3 is the reamp input and is excluded from the menu. See [Neural DSP's USB routing guide](https://neuraldsp.com/getting-started/using-nano-cortex-as-an-audio-interface). The drums bypass the pedal's effects. Any amplifier downstream of the Nano can still color both sounds. For a separate drum path, select MacBook Pro Speakers or another output. No change to the system default input or output is needed.
+
+## Balancing drums against the Nano
+
+**Drum level** goes from silence to 400%. The center mark is 100%. Double-click to return there. Try 200% for about +6 dB of gain. The maximum adds about +12 dB before the compressor and peak control, so the actual loudness increase depends on the beat. These controls affect the live drums, Preview and the recorded drum WAV. They leave the guitar input, direct pedal tone and MIDI velocities alone.
+
+**Punch** defaults to 60%. It emphasizes the initial attack and body of the kick, snare and toms, then tightens their tails. It leaves the cymbal samples alone. Set Punch to 0% to bypass this shaping. Use **Mixer** to rebalance individual groups.
+
+### Keep direct guitar monitoring
+
+For a guitar that overpowers the drums, **lower Capture Volume** first. On the pedal, hold **CAPTURE** for two seconds until the LED rings blink slowly. In this mode **LEVEL** adjusts the active capture. Match the LED position, then turn down and press **EXIT**. Leave AMOUNT alone to keep your noise gate unchanged. Try a 6–12 dB reduction using the Capture Volume slider in the Neural Capture Library in Cortex Cloud. Test before saving over a preset. The regular LEVEL control changes both sounds. The capture must be active for this adjustment to work.
+
+Leave **Guitar monitor → Off** for this setup. If more USB level is needed, check **Cortex Cloud → Nano Cortex → Settings → USB Playback Volume**. The factory value is −6 dB. Raising this toward 0 dB raises *all* USB playback. Start with listening volume low. AutoDrum cannot measure the final mix at the speaker.
+
+### Use the optional wet fader
+
+For independent volume control from the Mac, select the Nano as both devices and **Dry Input 1** for detection. Stop playback. In Cortex Cloud → Settings → Monitoring Options, switch **Mute Guitar Output** on and leave **Mute Guitar Input** off. Then select **Nano mix → Enable Wet** in AutoDrum. Press **Start Jam** and adjust **Wet guitar**. It starts at −9 dB. Enabling Wet in AutoDrum does not change the pedal settings.
+
+This adds the Nano’s processed stereo return from inputs 3–4 after the drum mix. Playback goes only to USB 1–2. The detector and recorded guitar remain dry and the drum WAV stays separate. Software monitoring adds a USB round trip. Without the pedal mute, you would hear two copies of the guitar. With the mute on, guitar monitoring through these outputs needs a live jam. To return to direct monitoring, select **Off** in AutoDrum and disable **Mute Guitar Output** on the pedal.
+
+See [Neural DSP’s manual](https://neuraldsp.com/manual/nano-cortex) for Capture Volume, Monitoring Options and USB Playback Volume, and [the interface guide](https://neuraldsp.com/getting-started/using-nano-cortex-as-an-audio-interface) for the dry and processed channels.
+
+## Playing and tuning
+
+| If you hear or see this | Try this |
+| --- | --- |
+| No drum sound | Stop, click an on-screen drum and check the output meter. Check Drum level, Mixer, and the Nano USB playback and headphone levels. |
+| No input meter while playing | Check the cable, the guitar's volume and **Dry Input 1**. Check System Settings → Privacy & Security → Microphone → AutoDrum. |
+| Missed quiet picks | Move Threshold left from −40 dB, a few dB at a time. The white mark is the threshold. |
+| Noise or ringing triggers kicks | Move Threshold right. Use the dry signal. Compare the Pick light to your playing in Kicks only mode. |
+| Half or double tempo, or unexpected accents | Try Half-time for a slower pulse or Auto for regular time. Click Fixed to hold the current BPM or tap **T** on quarter notes. Press **R** before the next downbeat. |
+| Drums keep going after you finish | Press **Space** to stop. In Auto or Half-time, turn **Lock tempo** off to have silence reset the kit automatically. |
+| No click before the first note | Choose **Fixed**, enable **Click until first pick**, check **Mixer → Metronome** and **Drum level**, then press **Start Jam**. Preview skips the click. |
+| Audible lag | Use the Nano for both devices. In Audio settings try 64 samples. A smaller buffer reduces one source of delay. Actual latency also depends on converters and drivers. |
+| Pops, dropouts or a warning triangle | Stop and try a 256-sample buffer. With Device default selected the app leaves the buffer untouched. |
+| Interface disconnected | Reconnect, check both device names and restart the jam. The app stops on disconnect. |
+
+### Tempo and rests
+
+**Auto** learns a 4/4 pulse between 75 and 220 BPM. **Half-time** uses half that tempo. For even chugs about 220 ms apart, expect around 68 BPM in Half-time. Groove puts the main snare on beats two and four, once per eight chugs at this pace. The BPM displayed before the first notes is a reference for choosing between possible tempos.
+
+**Lock tempo** is on by default for Auto and Half-time. Kicks start immediately. Four clear chugs can set the clock. Fast runs or uneven openings may take a few more notes. Once locked, changes to your picking affect the kicks while the tempo and bar stay steady. Press **R** to start again. Switching to another automatic mode also resets the groove. Turn Lock tempo off for continuous tempo following and automatic stops during pauses. Smart holds the existing tempo under a recognized lead even with Lock off. Following resumes when the riff returns. Turn Lock tempo back on mid-riff to hold the current speed.
+
+**Fixed** uses the BPM arrows, dragging the number or tapping **T** on quarter notes. Choose it before starting a jam to hear a metronome with beat one accented. Listen for as many bars as you like. Your first detected pick brings in the kit on the same beat grid. The kit continues through rests. Press **R** to return to the click. Turn **Click until first pick** off to start in silence and have your first pick mark beat one. Switching to Fixed while the kit is already playing holds its current BPM without a new count-in.
+
+**Mixer → Metronome** controls the click level. Drum level also changes its volume. The click goes to the selected output and stays out of the guitar WAV, drum WAV and MIDI. Recording during the click preserves the time before the first drum hit.
+
+### Kick pattern
+
+- **Smart** follows chugs, supports solos and adds occasional doubles in the gaps. The label under the control changes as you play.
+- **Follow** plays a kick for each detected attack. The other drum parts keep time during rests when the tempo is locked.
+- **16ths** runs a continuous double pedal once the groove starts.
+- The **Kicks only** style bypasses tempo, metronome and accompaniment and plays just the detected attacks.
+
+### Playing lead with Smart
+
+Start with a steady riff. In **Rhythm**, detected chugs drive the kick immediately. A high accent in a low riff usually leaves the drummer in Rhythm. Several ringing notes, a climb up the neck or a fast run can switch the label to **Lead**. The first few notes can still get kicks while the drummer listens. The Pick light keeps showing guitar attacks in both states.
+
+In **Lead**, the kick plays against the existing snare and cymbal pulse. A repeated offbeat from a sparse riff can carry into alternating bars. A clear low stroke after a high solo can bring the kick back before the label switches.
+
+On low strings, Smart compares the attack, sustained energy, periodicity and decay of the note. This lets you repeat a ringing low note or descend into the bass register without a kick on each pick. Stopping a low lead with a palm mute can take the first stroke to identify. Very short notes can resemble palm mutes. Sustained chords can also move the drummer into the sparser lead pattern. **Follow** always tracks the individual attacks, including low notes.
+
+**Intensity** changes how hard the drummer plays. At about 30% the kick adds syncopated accents under a lead. Around 60% it adds pickups, and above 82% it can add short doubles. **Fills** controls how often toms turn the phrase around and how long they play. Four tom patterns rotate as fills occur. The main snare stays in place. After a sustained solo, listen for a crash or china on the way back to the riff. Select **Follow** if you want a kick on every detected attack, including leads.
+
+### Monitoring
+
+**Preview** uses an internal pattern and the selected reference BPM. It does not open guitar input. Click the kit to audition individual voices. Option-click the hi-hat for open hats or the ride for the bell. Mixer balances the four groups. **Clean** and **Drive** monitor the selected input in software for interfaces without their own tone. Use headphones with microphones. Built-in mic monitoring is disabled to reduce feedback.
+
+**Audio settings** (⌘,) requests the selected live buffer size from Core Audio while playing, then restores the previous value on normal stop if unchanged. A device may choose a different size. Changes can affect other apps sharing that device. The header shows the actual callback frame count during playback. A split route uses a small adaptive stereo buffer to account for independent hardware clocks.
+
+## Record a video
+
+[Download the 11-second walkthrough](https://github.com/Jacobious52/AutoDrum/releases/download/v1.5/AutoDrum-1.5-demo.mp4) to see the full window, kit mixer and Audio Settings in the exported MP4. The demo uses a waveform in the webcam position, a simulated amp and the live Forge kit.
+
+1. Choose **Nano Cortex → Dry Input 1**. Leave **Guitar monitor** off if you use the pedal for direct monitoring. Recording also works with the optional Wet monitor. Keep your usual monitor routing.
+2. Click **Video** or press **⌘R**. The default **App + camera** keeps the complete app visible alongside the webcam and a close-up of the live kit. Open the mixer or Audio Settings to demonstrate them. Keep the main window open. The recorder captures AutoDrum's window and its child panels, including the cursor. Other apps and your desktop stay outside the clip.
+3. Choose your webcam. For narration, turn on **Include voice** and choose a microphone such as MacBook Pro Microphone. The voice feed goes only to the video mix. A room mic can still hear your speaker. Use headphones or a close mic for better separation.
+4. Click **Start preview**. Approve the requested camera and microphone permissions. macOS requires Microphone access for the USB interface even if voice is off. The preview starts a live jam if needed. Play and speak to check all three meters, then adjust the recording trims. Double-click a trim to reset it. The trims leave your live monitoring levels unchanged.
+5. Click **Record video**. The setup window closes and the transport shows elapsed time. If voice is enabled, click **Mic** or press **⇧⌘M** to mute or resume it without interrupting the guitar or drums.
+6. Click **Stop video** or press **⌘R** to finish. You can also stop the entire jam with Space. Use the player, **Show in Finder**, **New clip** or **Share**. Video Stop leaves a pre-existing jam running and ends a jam started by the preview.
+
+Choose **Large camera** to put the full window in a corner of a larger camera view. The **Kit inset**, **Camera only** and **App only** layouts cover other framing options. App only leaves the camera off and can still include voice. Window capture requires macOS 14.4 or newer. Changing sources or layout ends preview so you can check the new selection before restarting it.
+
+AutoDrum writes one dated 1920 × 1080 H.264 MP4 with stereo AAC in `~/Music/AutoDrum`. Allow about 60 MB per minute. It combines the [Nano's wet stereo USB inputs 3–4](https://neuraldsp.com/getting-started/using-nano-cortex-as-an-audio-interface), the drum bus and optional centered mic. The DI, count-in and any extra software monitor signal stay out of that mix. The voice microphone never feeds the drum detector. Audio samples set the time base. Camera and mic capture timestamps are mapped onto that clock, with a short recording buffer to absorb late packets. Monitoring bypasses that buffer. Sharing requires a separate action.
+
+## Record audio and MIDI
+
+During a live jam, click **Record** to begin a new audio take. Click it again or stop the jam to finish. The folder button opens `~/Music/AutoDrum`. Each dated folder contains three files.
+
+- `Guitar.wav` — mono, 24-bit, selected interface channel before software monitoring. Dry Input 1 gives you a DI for reamping.
+- `Drums.wav` — stereo, 24-bit, with kit mix and Drum level applied.
+- `Drums.mid` — channel 10, 960 ticks per quarter. The file uses a constant tempo taken at the start of recording and preserves performed hit times. Import at the file tempo with time stretching off to align with the WAVs.
+
+The audio recorder and video recorder work separately. At 48 kHz allow roughly 26 MB per minute for audio takes. End a take before the stereo WAV reaches 4 GB (roughly four hours at 48 kHz). A recording stops with a warning if writing cannot keep up.
+
+For an external drum instrument, enable **Send drum MIDI** in Audio settings and select **AutoDrum Drums** as the instrument track input. The internal Drum level can be turned down independently of MIDI. Check drum mapping in your instrument.
+
+## Development
+
+SwiftUI/AppKit frontend with a C++20 engine and Apple's AUHAL and CoreMIDI APIs. A regular build uses the included assets. Run from this directory on macOS with a current Swift toolchain and Command Line Tools.
+
+```sh
+make
+make check
+make run
+```
+
+To check a saved dry track against the half-time Groove setting, run `make replay TAKE="/absolute/path/to/Guitar.wav"`. This prints the detected timing and hits. It does not open an audio device or write to the take.
+
+Quit the app before rebuilding. `make` packages and ad-hoc signs the bundle for local use. macOS can ask for microphone or camera access again after a rebuild. `make check` runs offline detector, clock, sampler, split-device, take and video tap tests. `make devices` lists visible hardware and tests silent output for one second, preferring the Nano. It does not open input. Tests write under `.build/`.
+
+`make check-clip` uses the macOS encoder, Python 3 and FFmpeg to create and decode an offline MP4. The test checks a simulated 15-minute clock drift, mute transitions, stereo channel separation, a mic with a different sample rate, delayed camera frames and audio-to-video timing. It never opens the physical devices.
+
+The app uses 86 stereo one-shots with two dynamics and three or four alternates per articulation. Forge is mixed from [Big Rusty Drums by Karoryfer Samples](https://github.com/sfzinstruments/karoryfer.big-rusty-drums) under CC0. See [kit credits](Resources/Kit-Credits.txt). Optional tools in `Tools/` rebuild the sample pack and render the custom kit pieces and icon. The audio scripts use Python 3, NumPy, SciPy, curl and FFmpeg. They are unnecessary for normal builds.
+
+### Optional real-guitar tests
+
+See the [low-string and video checks](LOW-RESULTS.md) for AutoDrum 1.5, the [Smart kick comparisons](SMART-RESULTS.md) for 1.4 and the [earlier detector tests](DI-RESULTS.md) for 1.3.1. These tests pass local audio through the same C++ detector, tempo tracker, drummer and Forge kit used in a jam. They do not open the interface or play through the speakers.
+
+To run the optional tests with guitar recordings, set up the sample library once. It uses `uv`, Python 3.11, `curl` and `bsdtar`. The download command checks each file against the [CC0 source list and checksums](Tools/di_sources.txt). Allow about 240 MiB for downloads plus space for extraction and Python packages.
+
+```sh
+uv venv --python 3.11 .build/di/env
+uv pip install --python .build/di/env/bin/python numpy==2.4.6 scipy==1.17.1 soundfile==0.14.0
+make fetch-di
+```
+
+Run any of these checks offline from the project folder. `make check` still works without this setup.
+
+```sh
+make check-di
+make check-di DI_ARGS="--sweep"
+make check-di DI_ARGS='--take "/absolute/path/to/Guitar.wav"'
+make check-smart
+make check-smart DI_ARGS="--groove"
+make check-low
+make check-low DI_ARGS="--groove"
+make check-low DI_ARGS="--thrash"
+```
+
+The first command runs both sets of recordings and 96 timed riffs. Use `DI_ARGS="--split val"` or `DI_ARGS="--split test"` for a single partition. The sweep reuses the test recordings for 108 more combinations of tempo, gain and picking. The take option adds five playback gains to a local file, leaving it untouched. The detailed results in `.build/di/results-*.json` contain measurements only. Use `--report` to choose a different file or `DI_PYTHON` to select a different interpreter.
+
+`make check-smart` tests chug → lead → chug transitions with Metalcore in locked Half-time and Fixed. The `--groove` version uses Groove, Auto, Lock tempo, 66% Intensity, 66% Fills and 31% Humanize. Both check backbeat spacing, unwanted rapid doubles, lead activity, false switches on single accents and return kicks. Use `--quick` to skip the 113 longer improvisations. Reports are in `.build/di/smart-*.json`. The native `make smart` test requires no external recordings.
+
+`make check-low` compares sustained and damped low lines using dry guitar samples at matched pitches, timings and levels. Muting is modeled with an envelope. The default is Metalcore at 68 BPM. `--groove` and `--thrash` use locked Auto tempo. Thrash uses 100% Intensity, Fills and Punch, 400% Drum level and 31% Humanize.
+
+To test a recording of steady palm mutes, run `make check-low DI_ARGS='--thrash --take "/path/to/chugs/Guitar.wav" --varied'`. It checks overlapping excerpts of the take after a controlled low lead. The extra 144 transitions vary the rests and alternate Groove and Thrash. The source audio stays untouched.

@@ -1,0 +1,37 @@
+# Build products, generated test fixtures and editor files
+.DS_Store
+.build/
+*.app/
+__pycache__/
+*.py[cod]
+*.zip
+*.dmg
+*.dSYM/
+*.xcuserstate
+xcuserdata/
+.vscode/
+.idea/
+
+# Local recordings, listening pages and exports
+Previews/
+*.wav
+*.aif
+*.aiff
+*.flac
+*.mp3
+*.m4a
+*.mp4
+*.mov
+*.mid
+*.midi
+*.pcm
+*.f32
+
+# Local configuration and signing material
+.env
+.env.*
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.pem
+*.key

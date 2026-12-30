@@ -1,0 +1,104 @@
+APP = AutoDrum.app/Contents
+SWIFT = $(wildcard Sources/*.swift)
+FLAGS = -Wall -Wextra -std=c++20 -O3 -ISources -mmacosx-version-min=14.0
+OBJ = .build/Jam.o .build/Audio.o .build/Take.o
+FW = -framework CoreAudio -framework CoreFoundation -framework AudioToolbox -framework CoreMIDI
+
+.PHONY: all run test devices
+all: AutoDrum.app/Contents/_CodeSignature/CodeResources
+
+$(APP)/_CodeSignature/CodeResources: .build/AutoDrum Info.plist $(wildcard Resources/*)
+	mkdir -p $(APP)/MacOS $(APP)/Resources
+	cp Info.plist $(APP)/
+	cp Resources/* $(APP)/Resources/
+	cp .build/AutoDrum $(APP)/MacOS/
+	codesign --force --sign - --identifier local.jacob.AutoDrum AutoDrum.app
+	codesign --verify --strict AutoDrum.app
+
+.build/AutoDrum: $(SWIFT) $(OBJ)
+	mkdir -p .build/modules
+	swiftc -O -module-cache-path .build/modules -target $$(uname -m)-apple-macosx14.0 -import-objc-header Sources/Bridge.h $(SWIFT) $(OBJ) -lc++ $(FW) -framework AVKit -o $@
+
+.build/%.o: Sources/%.cpp $(wildcard Sources/*.hpp) Sources/Bridge.h Makefile
+	mkdir -p .build
+	clang++ $(FLAGS) -c $< -o $@
+
+run: all
+	open AutoDrum.app
+
+test: .build/Jam.o
+	clang++ $(FLAGS) Tests/DSP.cpp .build/Jam.o -o .build/dsp
+	.build/dsp
+
+devices: $(OBJ)
+	clang++ $(FLAGS) Tests/Devices.cpp $(OBJ) $(FW) -o .build/devices
+	.build/devices
+
+io: .build/Jam.o .build/Take.o
+	clang++ $(FLAGS) Tests/IO.cpp .build/Jam.o .build/Take.o -o .build/io
+	.build/io
+
+.PHONY: check io riffs smart
+riffs: .build/Jam.o
+	clang++ $(FLAGS) Tests/Riffs.cpp .build/Jam.o -o .build/riffs
+	.build/riffs
+
+check: test io riffs mix pulse groove smart clip-tap
+
+smart: .build/Jam.o
+	clang++ $(FLAGS) Tests/Smart.cpp .build/Jam.o -o .build/smart-test
+	.build/smart-test
+
+.PHONY: groove
+groove: .build/Jam.o
+	clang++ $(FLAGS) Tests/Groove.cpp .build/Jam.o -o .build/groove
+	.build/groove
+
+.PHONY: pulse replay
+pulse: .build/Jam.o
+	clang++ $(FLAGS) Tests/Pulse.cpp .build/Jam.o -o .build/pulse
+	.build/pulse
+
+replay: .build/Jam.o
+	clang++ $(FLAGS) Tests/Replay.cpp .build/Jam.o -o .build/replay
+	.build/replay "$(TAKE)" -40 140 1 4 2
+
+.PHONY: mix
+mix: .build/Jam.o
+	clang++ $(FLAGS) Tests/DrumMix.cpp .build/Jam.o -o .build/mix
+	.build/mix
+
+# Optional real-guitar tests. Only fetch-di uses the network.
+DI_PYTHON ?= .build/di/env/bin/python
+.PHONY: fetch-di check-di check-smart
+fetch-di:
+	python3 Tools/fetch_di.py
+
+.build/di/engine.dylib: Tests/DI.cpp .build/Jam.o
+	mkdir -p .build/di
+	clang++ $(FLAGS) -dynamiclib $^ -o $@
+
+check-di: .build/di/engine.dylib
+	$(DI_PYTHON) Tools/check_di.py $(DI_ARGS)
+
+check-smart: .build/di/engine.dylib
+	$(DI_PYTHON) Tools/check_smart.py $(DI_ARGS)
+
+.PHONY: check-low clip-tap
+check-low: .build/di/engine.dylib
+	$(DI_PYTHON) Tools/check_low.py $(DI_ARGS)
+
+clip-tap: .build/Jam.o
+	clang++ $(FLAGS) Tests/ClipTap.cpp .build/Jam.o -o .build/clip-tap
+	.build/clip-tap
+
+CLIP_SOURCES = Sources/ClipAudio.swift Sources/ClipCanvas.swift Sources/ClipWriter.swift Sources/KitGeometry.swift
+.build/clip-test: Tests/Clip.swift $(CLIP_SOURCES) Sources/Bridge.h
+	mkdir -p .build/modules
+	swiftc -O -module-cache-path .build/modules -target $$(uname -m)-apple-macosx14.0 -import-objc-header Sources/Bridge.h $(CLIP_SOURCES) Tests/Clip.swift -o $@
+
+# Needs native macOS encoding services and FFmpeg. Does not open devices.
+.PHONY: check-clip
+check-clip: .build/clip-test
+	@dir=$$(mktemp -d .build/movie.XXXXXXXX) && \
+	  .build/clip-test "$$dir/sync.mp4" && python3 Tools/check_clip.py "$$dir/sync.mp4"
