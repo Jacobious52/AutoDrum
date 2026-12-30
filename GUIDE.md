@@ -1,6 +1,45 @@
 # AutoDrum guide
 
-[Download AutoDrum](https://github.com/Jacobious52/AutoDrum/releases/latest) · [First jam](#first-jam-with-nano-cortex) · [Troubleshooting](#playing-and-tuning) · [Video](#record-a-video) · [WAV and MIDI](#record-audio-and-midi) · [Development](#development)
+[Download AutoDrum](https://github.com/Jacobious52/AutoDrum/releases/latest) · [First jam](#first-jam) · [NAM](#nam-amp) · [Nano Cortex](#first-jam-with-nano-cortex) · [Troubleshooting](#playing-and-tuning) · [Video](#record-a-video) · [WAV and MIDI](#record-audio-and-midi) · [Development](#development)
+
+## First jam
+
+The [Mac download](https://github.com/Jacobious52/AutoDrum/releases/download/v1.6/AutoDrum-1.6-macOS-universal.dmg) supports Intel and Apple silicon on macOS 14 or newer. Drag **AutoDrum** into **Applications**. See [installation and first launch](README.md#install).
+
+1. Start with your listening volume low. Connect the interface to your Mac. For a guitar plugged straight into the interface choose an instrument or **Hi-Z** input. A pedal or modeller can also feed one input.
+2. Under **Guitar**, choose the interface and the physical input you used. Some drivers also show a name such as *Instrument*. Use a dry signal if available. Heavy compression, distortion and delay on the only input can make pick detection less accurate.
+3. Choose **Drum output** and the channels feeding your headphones or speakers. Start with **Outputs 1–2**. For one speaker you can select a single mono output. Click **Preview** to test the kit and click **End Preview** before playing.
+4. If you already hear the guitar, leave **Guitar monitor → Off**. If the guitar is plugged straight in, turn off direct monitoring on your interface and select **NAM**. Use **Input** to hear an existing pedal sound through the Mac. Input and NAM play through the same output as the drums.
+5. Choose **Groove**, **Half-time** and **Smart**. Press **Start Jam** or **Space** and allow microphone access. macOS uses this permission for audio interfaces. Check that **Input level** moves with your playing and the **Pick** light flashes. Play four to eight steady chugs.
+6. Once the tempo locks, let notes ring or pause for a beat. **R** resets the downbeat. **Space** stops the kit and releases the inputs.
+
+### Interfaces and external effects
+
+Open **Audio settings → Routing** with the gear button or **⌘,**. Stop playback before changing devices. Selecting an interface with outputs also selects it for playback. Choose another output afterwards if needed. If the interface disconnects, the jam stops. Check the selected devices before restarting.
+
+| Guitar signals entering the Mac | Guitar input | Separate FX return |
+| --- | --- | --- |
+| One dry guitar cable into input 1 | Input 1 | None |
+| One processed signal from a pedal into input 2 | Input 2 | None |
+| Dry input 1 plus mono pedal tone on input 2 | Input 1 | Mono · Input 2 |
+| Dry input 1 plus stereo effects on inputs 3 and 4 | Input 1 | Stereo · Inputs 3–4 |
+
+A return here is an **extra input on the same interface** carrying an already processed signal. AutoDrum reads that input for monitoring or video. It does not send guitar out to an effects loop. Leave the return at **None** if you only have one cable, even when you use effects.
+
+With a separate return configured, choose **FX** for software monitoring, or **Off** if the hardware already plays that signal. Keep mix and loopback channels out of the guitar and FX inputs so the drums cannot feed back into the detector. For the optional voice track, use a separate microphone such as the Mac's built-in mic.
+
+## NAM amp
+
+**Guitar monitor → NAM** runs the [Boosted 5153](Resources/Amp-Credits.txt) on [Neural Amp Modeler A2](https://www.neuralampmodeler.com/post/architecture-a2) inside AutoDrum. The default uses the full-size high-gain amp capture into a separately recorded [4×12 cabinet](Resources/Cabinet-Credits.txt) with two dynamic microphones. Click **Amp settings** or open **Audio settings → NAM amp**.
+
+Start with a dry guitar in the instrument input. If you already hear a guitar amp or pedal through the interface, leave the monitor off to avoid doubling it. The NAM signal can still go into a video by choosing **MP4 guitar → NAM** when the selected input is dry.
+
+- **Input gain** starts at +3 dB. Lower it for hotter pickups or for more definition on chords. Use **Guitar level** in the main window to change loudness without changing the drive.
+- **Presence** starts flat at 0 dB and adjusts the attack and upper mids. Back it off for a smoother top end.
+- **Noise gate** starts at −57 dB and mutes amp noise between notes while the cabinet rings out. Lower it for sustained leads or move it to −80 dB to disable it. **Threshold** in the main window controls the drummer.
+- Choose **4×12 Dual mic** for the stock sound, **4×12 Bright** for extra attack or **4×12 Dark** for a smoother top. Try **A2 Lite** on slower Macs. Stop playback to change the mic blend or model size.
+
+This version has one stock model with three cabinet filters. It does not load external profiles. AutoDrum runs the model at 48 kHz, converting the guitar signal internally at other interface rates. The detector and separate WAV capture always receive the original selected guitar input.
 
 ## First jam with Nano Cortex
 
@@ -37,15 +76,15 @@ See [Neural DSP’s manual](https://neuraldsp.com/manual/nano-cortex) for Captur
 
 | If you hear or see this | Try this |
 | --- | --- |
-| No drum sound | Stop, click an on-screen drum and check the output meter. Check Drum level, Mixer, and the Nano USB playback and headphone levels. |
-| No input meter while playing | Check the cable, the guitar's volume and **Dry Input 1**. Check System Settings → Privacy & Security → Microphone → AutoDrum. |
+| No drum sound | Stop, click an on-screen drum and check the output meter. Check the selected outputs, Drum level, Mixer and interface playback volume. |
+| No input meter while playing | Check the cable, guitar volume, input gain and selected channel. Check System Settings → Privacy & Security → Microphone → AutoDrum. |
 | Missed quiet picks | Move Threshold left from −40 dB, a few dB at a time. The white mark is the threshold. |
 | Noise or ringing triggers kicks | Move Threshold right. Use the dry signal. Compare the Pick light to your playing in Kicks only mode. |
 | Half or double tempo, or unexpected accents | Try Half-time for a slower pulse or Auto for regular time. Click Fixed to hold the current BPM or tap **T** on quarter notes. Press **R** before the next downbeat. |
 | Drums keep going after you finish | Press **Space** to stop. In Auto or Half-time, turn **Lock tempo** off to have silence reset the kit automatically. |
 | No click before the first note | Choose **Fixed**, enable **Click until first pick**, check **Mixer → Metronome** and **Drum level**, then press **Start Jam**. Preview skips the click. |
-| Audible lag | Use the Nano for both devices. In Audio settings try 64 samples. A smaller buffer reduces one source of delay. Actual latency also depends on converters and drivers. |
-| Pops, dropouts or a warning triangle | Stop and try a 256-sample buffer. With Device default selected the app leaves the buffer untouched. |
+| Audible lag | Use one interface for both devices. Try 64 samples in **Audio settings → Buffer & MIDI**. A smaller buffer reduces one source of delay. Actual latency also depends on converters and drivers. |
+| Pops, dropouts or a warning triangle | Stop and try a 256-sample buffer or A2 Lite. With Device default selected the app leaves the buffer untouched. |
 | Interface disconnected | Reconnect, check both device names and restart the jam. The app stops on disconnect. |
 
 ### Tempo and rests
@@ -77,24 +116,26 @@ On low strings, Smart compares the attack, sustained energy, periodicity and dec
 
 ### Monitoring
 
-**Preview** uses an internal pattern and the selected reference BPM. It does not open guitar input. Click the kit to audition individual voices. Option-click the hi-hat for open hats or the ride for the bell. Mixer balances the four groups. **Clean** and **Drive** monitor the selected input in software for interfaces without their own tone. Use headphones with microphones. Built-in mic monitoring is disabled to reduce feedback.
+**Preview** uses an internal pattern and the selected reference BPM. It does not open guitar input. Click the kit to audition individual voices. Option-click the hi-hat for open hats or the ride for the bell. Mixer balances the four groups. **Input** and **NAM** monitor the selected channel through the Mac. Use headphones with microphones. Built-in mic monitoring is disabled to reduce feedback.
 
-**Audio settings** (⌘,) requests the selected live buffer size from Core Audio while playing, then restores the previous value on normal stop if unchanged. A device may choose a different size. Changes can affect other apps sharing that device. The header shows the actual callback frame count during playback. A split route uses a small adaptive stereo buffer to account for independent hardware clocks.
+**Audio settings → Buffer & MIDI** requests the selected live buffer size from Core Audio while playing, then restores the previous value on normal stop if unchanged. A device may choose a different size. Changes can affect other apps sharing that device. The header shows the actual callback frame count during playback. A split route uses a small adaptive stereo buffer to account for independent hardware clocks.
 
 ## Record a video
 
-[Download the 11-second walkthrough](https://github.com/Jacobious52/AutoDrum/releases/download/v1.5/AutoDrum-1.5-demo.mp4) to see the full window, kit mixer and Audio Settings in the exported MP4. The demo uses a waveform in the webcam position, a simulated amp and the live Forge kit.
+[Download the 11-second walkthrough](https://github.com/Jacobious52/AutoDrum/releases/download/v1.6/AutoDrum-1.6-demo.mp4) to see the full window, kit mixer and Audio Settings in the exported MP4. The demo uses a waveform in the webcam position, the bundled NAM amp and the live Forge kit.
 
-1. Choose **Nano Cortex → Dry Input 1**. Leave **Guitar monitor** off if you use the pedal for direct monitoring. Recording also works with the optional Wet monitor. Keep your usual monitor routing.
+1. Select the guitar input and output in the main window. If you have a separate effects return, set that up in **Routing** first.
 2. Click **Video** or press **⌘R**. The default **App + camera** keeps the complete app visible alongside the webcam and a close-up of the live kit. Open the mixer or Audio Settings to demonstrate them. Keep the main window open. The recorder captures AutoDrum's window and its child panels, including the cursor. Other apps and your desktop stay outside the clip.
-3. Choose your webcam. For narration, turn on **Include voice** and choose a microphone such as MacBook Pro Microphone. The voice feed goes only to the video mix. A room mic can still hear your speaker. Use headphones or a close mic for better separation.
+3. Choose your webcam and **MP4 guitar**. Auto uses NAM when you monitor with NAM. With monitoring off it uses a configured return, otherwise the guitar input. Choose a specific input, NAM or return to override this for video. For narration, turn on **Include voice** and choose a microphone such as MacBook Pro Microphone. The voice feed goes only to the video mix. A room mic can still hear your speaker. Use headphones or a close mic for better separation.
 4. Click **Start preview**. Approve the requested camera and microphone permissions. macOS requires Microphone access for the USB interface even if voice is off. The preview starts a live jam if needed. Play and speak to check all three meters, then adjust the recording trims. Double-click a trim to reset it. The trims leave your live monitoring levels unchanged.
 5. Click **Record video**. The setup window closes and the transport shows elapsed time. If voice is enabled, click **Mic** or press **⇧⌘M** to mute or resume it without interrupting the guitar or drums.
 6. Click **Stop video** or press **⌘R** to finish. You can also stop the entire jam with Space. Use the player, **Show in Finder**, **New clip** or **Share**. Video Stop leaves a pre-existing jam running and ends a jam started by the preview.
 
 Choose **Large camera** to put the full window in a corner of a larger camera view. The **Kit inset**, **Camera only** and **App only** layouts cover other framing options. App only leaves the camera off and can still include voice. Window capture requires macOS 14.4 or newer. Changing sources or layout ends preview so you can check the new selection before restarting it.
 
-AutoDrum writes one dated 1920 × 1080 H.264 MP4 with stereo AAC in `~/Music/AutoDrum`. Allow about 60 MB per minute. It combines the [Nano's wet stereo USB inputs 3–4](https://neuraldsp.com/getting-started/using-nano-cortex-as-an-audio-interface), the drum bus and optional centered mic. The DI, count-in and any extra software monitor signal stay out of that mix. The voice microphone never feeds the drum detector. Audio samples set the time base. Camera and mic capture timestamps are mapped onto that clock, with a short recording buffer to absorb late packets. Monitoring bypasses that buffer. Sharing requires a separate action.
+AutoDrum writes one dated 1920 × 1080 H.264 MP4 with stereo AAC in `~/Music/AutoDrum`. Allow about 60 MB per minute. Choose the interface input, NAM or an FX return. The source is fixed when recording starts. It mixes with the drums and optional centered mic. The click and extra monitor copies stay out of the file. NAM has its own recording trim, initially −6 dB. For a Nano Cortex on Dry Input 1 with direct monitoring, Auto selects the [wet stereo USB inputs 3–4](https://neuraldsp.com/getting-started/using-nano-cortex-as-an-audio-interface).
+
+The voice microphone never feeds the drum detector. Audio samples set the time base. Camera and mic capture timestamps are mapped onto that clock, with a short recording buffer to absorb late packets. Monitoring bypasses that buffer. Sharing requires a separate action. Video accepts 44.1, 48, 88.2, 96, 176.4 and 192 kHz interface audio and encodes AAC at 44.1 or 48 kHz.
 
 ## Record audio and MIDI
 
@@ -106,23 +147,25 @@ During a live jam, click **Record** to begin a new audio take. Click it again or
 
 The audio recorder and video recorder work separately. At 48 kHz allow roughly 26 MB per minute for audio takes. End a take before the stereo WAV reaches 4 GB (roughly four hours at 48 kHz). A recording stops with a warning if writing cannot keep up.
 
-For an external drum instrument, enable **Send drum MIDI** in Audio settings and select **AutoDrum Drums** as the instrument track input. The internal Drum level can be turned down independently of MIDI. Check drum mapping in your instrument.
+For an external drum instrument, enable **Send drum MIDI** under **Audio settings → Buffer & MIDI** and select **AutoDrum Drums** as the instrument track input. The internal Drum level can be turned down independently of MIDI. Check drum mapping in your instrument.
 
 ## Development
 
-SwiftUI/AppKit frontend with a C++20 engine and Apple's AUHAL and CoreMIDI APIs. A regular build uses the included assets. Run from this directory on macOS with a current Swift toolchain and Command Line Tools.
+SwiftUI/AppKit frontend with a C++20 engine and Apple's AUHAL and CoreMIDI APIs. The first build uses curl to retrieve [pinned NAM Core and Eigen sources](Tools/prepare_nam.sh). It checks the SHA-256 of each archive before extraction. The app bundles the model, speaker filters, kit and notices. Run from this directory on macOS with a current Swift toolchain and Command Line Tools.
 
 ```sh
-make
+make -j4
 make check
 make run
 ```
 
 To check a saved dry track against the half-time Groove setting, run `make replay TAKE="/absolute/path/to/Guitar.wav"`. This prints the detected timing and hits. It does not open an audio device or write to the take.
 
-Quit the app before rebuilding. `make` packages and ad-hoc signs the bundle for local use. macOS can ask for microphone or camera access again after a rebuild. `make check` runs offline detector, clock, sampler, split-device, take and video tap tests. `make devices` lists visible hardware and tests silent output for one second, preferring the Nano. It does not open input. Tests write under `.build/`.
+Quit the app before rebuilding. `make` packages and ad-hoc signs the bundle for local use. macOS can ask for microphone or camera access again after a rebuild. `make check` tests the detector, clock, sampler, device selection, split audio, NAM, takes and video sources without opening audio devices. See [1.6 test results](TESTING.md). `make devices` lists visible hardware and tests silent output for one second, preferring the Nano. It does not open input. Tests write under `.build/`.
 
-`make check-clip` uses the macOS encoder, Python 3 and FFmpeg to create and decode an offline MP4. The test checks a simulated 15-minute clock drift, mute transitions, stereo channel separation, a mic with a different sample rate, delayed camera frames and audio-to-video timing. It never opens the physical devices.
+`make package` creates an ad-hoc signed universal DMG and ZIP in a fresh folder under `.build`. Both Intel and Apple silicon SDK support are needed. It leaves the running app alone.
+
+`make check-clip` uses the macOS encoder, Python 3 and FFmpeg to create and decode an offline MP4. The test checks a simulated 15-minute clock drift, mute transitions, stereo channel separation, a mic with a different sample rate, delayed camera frames and audio-to-video timing. It never opens the physical devices. Use `make check-clip-rates` to repeat it at all six supported video input rates.
 
 The app uses 86 stereo one-shots with two dynamics and three or four alternates per articulation. Forge is mixed from [Big Rusty Drums by Karoryfer Samples](https://github.com/sfzinstruments/karoryfer.big-rusty-drums) under CC0. See [kit credits](Resources/Kit-Credits.txt). Optional tools in `Tools/` rebuild the sample pack and render the custom kit pieces and icon. The audio scripts use Python 3, NumPy, SciPy, curl and FFmpeg. They are unnecessary for normal builds.
 

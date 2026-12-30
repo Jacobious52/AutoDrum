@@ -8,7 +8,7 @@ struct MovieUpdate {
   var micReady: Bool
 }
 
-// Runs camera, app and USB sample handling in timestamp order on a single
+// Runs camera, app and guitar sample handling in timestamp order on a single
 // serial queue. The main thread only receives preview frames and UI state.
 final class MoviePipeline {
   let queue = DispatchQueue(label: "AutoDrum.movie", qos: .userInitiated,

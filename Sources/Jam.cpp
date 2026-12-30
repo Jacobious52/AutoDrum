@@ -844,31 +844,7 @@ void Filter::setup(int kind, double hz, double q, double gain, double sr) {
         b2 = (1 - alpha * A) / a0;
     }
 }
-void Amp::reset(double sr) {
-    *this = Amp{};
-    cut.setup(1, 112, .74, 0, sr);
-    boost.setup(2, 1280, .76, 7, sr);
-    low.setup(2, 108, 1.1, 4, sr);
-    scoop.setup(2, 495, .8, -6, sr);
-    presence.setup(2, 2700, 1.25, 3, sr);
-    cab.setup(0, 4050, .82, 0, sr);
-    cab2.setup(0, 5200, .63, 0, sr);
-    release = std::exp(-1 / (.048 * sr));
-}
 static inline float drive(float x) { return x / std::sqrt(1 + x * x); }
-float Amp::tick(float x, float threshold) {
-    env = std::max(env * release, std::abs(x));
-    float target = clamp(env / (threshold * .75f) - .32f, 0.f, 1.f);
-    gate += (target > gate ? .025f : .002f) * (target - gate);
-    float in = boost.tick(cut.tick(x)) * 46;
-    float y = .5f * (drive((last + in) * .5f) + drive(in));
-    last = in;
-    y = drive(2.1f * y);
-    dc += .006f * (y - dc);
-    y = cab2.tick(cab.tick(presence.tick(scoop.tick(low.tick(y - dc)))));
-    return .41f * gate * y;
-}
-
 float Jam::random() {
     randomState ^= randomState << 13;
     randomState ^= randomState >> 17;
@@ -882,7 +858,6 @@ void Jam::reset(double rate, const Kit *samples, Observer *sink, bool demoMode) 
     observer = sink;
     preview = demoMode;
     detector.reset(sr);
-    amp.reset(sr);
     smooth = 1 - std::exp(-1 / (.004 * sr));
     release = 1 - std::exp(-1 / (.065 * sr));
     drumRelease = std::exp(-1 / (.040 * sr));
@@ -1409,7 +1384,7 @@ void Jam::drumBus(float &l, float &r) {
 }
 
 void Jam::render(float x, float &left, float &right, float &drumL, float &drumR,
-                 float wetL, float wetR) {
+                 float wetL, float wetR, float modeled) {
     if (preview) {
         if (now >= demoNext)
             demo();
@@ -1454,8 +1429,8 @@ void Jam::render(float x, float &left, float &right, float &drumL, float &drumR,
     mixG += smooth * (p.guitar - mixG);
     monitorClean += smooth * (float(p.monitor == 1) - monitorClean);
     monitorDrive += smooth * (float(p.monitor == 2) - monitorDrive);
-    float guitar = mixG * (monitorClean * drive(2.8f * x) + monitorDrive * amp.tick(x, gate));
-    // Input 1 alone feeds the detector and guitar recording. The optional
+    float guitar = mixG * (monitorClean * x + monitorDrive * modeled);
+    // The selected guitar input alone feeds the detector and guitar recording. The optional
     // stereo return joins after the drum stem, without another amp stage.
     mixWet += smooth * ((p.monitor == 3 ? clamp(p.guitar, 0.f, 1.f) : 0.f) - mixWet);
     const float countIn = click.tick() * p.clickLevel * std::min(.72f, .26f * mixD);

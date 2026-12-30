@@ -1,5 +1,7 @@
 #include "Take.hpp"
 #include "Clip.hpp"
+#include "Amp.hpp"
+#include "Routing.hpp"
 #include <CoreAudio/CoreAudio.h>
 #include <CoreAudio/HostTime.h>
 #include <CoreMIDI/CoreMIDI.h>
@@ -122,7 +124,13 @@ struct MIDI {
 struct Audio final : Observer {
     AudioUnit out = nullptr, in = nullptr;
     BufferChange changeIn, changeOut;
-    bool split = false, live = false, mono = false, wet = false;
+    bool split = false, live = false, mono = false;
+    Channels route;
+    std::filesystem::path resources;
+    Amp amp;
+    bool lite = false;
+    int cabinet = 0, ampTail = 0;
+    std::array<float, maximum> modeled{};
     double sr = 0, hostTicksPerFrame = 0;
     std::array<float, maximum> raw{}, tempR{}, wetL{}, wetR{};
     std::array<Stereo, maximum> processed{};
@@ -175,17 +183,37 @@ struct Audio final : Observer {
                 jam.strike(pad);
         }
         ADStats s{};
+        const int guitar = filming ? clip.source() : current.clipGuitar;
+        const bool needsAmp = live && (current.monitor == 2 || guitar == 2);
+        if (needsAmp)
+            ampTail = int(sr * .40);
+        // Finish the monitor fade and clear the model history, then stop
+        // spending CPU on the amp when using direct hardware monitoring.
+        const bool activeAmp = live && ampTail > 0;
+        if (activeAmp) {
+            if (needsAmp)
+                amp.process(raw.data(), modeled.data(), n, current);
+            else {
+                std::fill_n(modeled.data(), n, 0.f);
+                amp.process(modeled.data(), modeled.data(), n, current);
+                ampTail -= int(n);
+            }
+        }
         for (UInt32 i = 0; i < n; ++i) {
             float x = live && std::isfinite(raw[i]) ? clamp(raw[i], -1.f, 1.f) : 0;
             float dl, dr;
             Stereo z;
-            float wl = wet && std::isfinite(wetL[i]) ? wetL[i] : 0;
-            float wr = wet && std::isfinite(wetR[i]) ? wetR[i] : 0;
-            jam.render(x, z.l, z.r, dl, dr, wl, wr);
+            const bool fx = live && route.fxFirst >= 0;
+            const float wl = fx && std::isfinite(wetL[i]) ? wetL[i] : 0;
+            const float wr = route.fxStereo ? (fx && std::isfinite(wetR[i]) ? wetR[i] : 0) : wl;
+            const float tone = activeAmp ? modeled[i] : 0;
+            jam.render(x, z.l, z.r, dl, dr, wl, wr, tone);
             take.frame({x, dl, dr});
-            if (filming && clip.append(wl, wr, dl, dr))
+            const float gl = guitar == 3 ? wl : guitar == 2 ? tone : x;
+            const float gr = guitar == 3 ? wr : gl;
+            if (filming && clip.append(gl, gr, dl, dr))
                 clip.flush(hostEnd - uint64_t((n - i - 1) * hostTicksPerFrame), jam.view, current);
-            s.wet = std::max({s.wet, std::abs(wl), std::abs(wr)});
+            s.wet = std::max({s.wet, std::abs(gl), std::abs(gr)});
             s.drums = std::max({s.drums, std::abs(dl), std::abs(dr)});
             s.input = std::max(s.input, std::abs(x));
             s.output = std::max(s.output, std::max(std::abs(z.l), std::abs(z.r)));
@@ -221,14 +249,14 @@ struct Audio final : Observer {
         struct Planes {
             UInt32 count;
             AudioBuffer planes[3];
-        } list{wet ? 3u : 1u,
+        } list{UInt32(route.count()),
                {{1, n * 4, raw.data()}, {1, n * 4, wetL.data()}, {1, n * 4, wetR.data()}}};
         static_assert(offsetof(Planes, planes) == offsetof(AudioBufferList, mBuffers));
         if (AudioUnitRender(split ? in : out, flags, ts, 1, n,
                             reinterpret_cast<AudioBufferList *>(&list))) {
             ++errors;
             std::fill_n(raw.data(), n, 0.f);
-            if (wet) {
+            if (route.fxFirst >= 0) {
                 std::fill_n(wetL.data(), n, 0.f);
                 std::fill_n(wetR.data(), n, 0.f);
             }
@@ -293,38 +321,27 @@ struct Audio final : Observer {
                                         32,
                                         0};
         if (record) {
-            const SInt32 map[] = {channel, 2, 3};
-            auto route = [&] {
-                fmt.mChannelsPerFrame = wet ? 3 : 1;
-                return prop(kAudioUnitProperty_StreamFormat, auOut, 1, fmt) &&
-                    (err = AudioUnitSetProperty(u, kAudioOutputUnitProperty_ChannelMap, auOut, 1,
-                                               map, fmt.mChannelsPerFrame * sizeof(SInt32))) == noErr;
-            };
-            if (!route()) {
-                if (setting.monitor == 3)
-                    return fail("Could not read Nano dry 1 and wet 3–4. Try direct monitoring.", err);
-                const bool fallback = wet;
-                wet = false;
-                if (!fallback || !route())
-                    return fail("Could not route the selected guitar channel", err);
-            }
+            const auto map = route.map(channel);
+            fmt.mChannelsPerFrame = route.count();
+            if (!prop(kAudioUnitProperty_StreamFormat, auOut, 1, fmt) ||
+                (err = AudioUnitSetProperty(u, kAudioOutputUnitProperty_ChannelMap, auOut, 1,
+                                            map.data(), fmt.mChannelsPerFrame * sizeof(SInt32))))
+                return fail(route.fxFirst < 0 ? "Could not route the selected guitar channel."
+                                               : "Could not open the FX return. Check Audio settings.", err);
         }
         if (playback) {
             auto count = channels(id, output);
-            if (count == 0 || pair < 0 || (UInt32(pair) + (count > 1)) >= count)
-                return fail("Select a connected output pair");
-            mono = count == 1;
+            auto map = route.speakers(pair, int(count));
+            if (map.empty())
+                return fail("Select a connected audio output channel.");
+            mono = count == 1 || route.monoOutput;
             fmt.mChannelsPerFrame = mono ? 1 : 2;
             if (!prop(kAudioUnitProperty_StreamFormat, auIn, 0, fmt))
                 return fail("Unsupported output format", err);
-            if (count > 2) {
-                std::vector<SInt32> map(count, -1);
-                map[pair] = 0;
-                map[pair + 1] = 1;
-                if ((err = AudioUnitSetProperty(u, kAudioOutputUnitProperty_ChannelMap, auIn, 0,
-                                                map.data(), count * sizeof(SInt32))))
-                    return fail("Could not route the selected output pair", err);
-            }
+            if (count > fmt.mChannelsPerFrame &&
+                (err = AudioUnitSetProperty(u, kAudioOutputUnitProperty_ChannelMap, auIn, 0,
+                                            map.data(), count * sizeof(SInt32))))
+                return fail("Could not route the selected output channels", err);
         }
         AURenderCallbackStruct cb{playback ? render : capture, this};
         if (!prop(playback ? UInt32(kAudioUnitProperty_SetRenderCallback)
@@ -340,22 +357,17 @@ struct Audio final : Observer {
         error.clear();
         live = mode == 2;
         split = live && source != dest;
-        wet = false;
-        if (live) {
-            char device[512]{};
-            name(source, kAudioObjectPropertyName, device);
-            // Capture the stereo return even with direct monitoring. Only
-            // the Wet monitor setting is allowed to send it back to USB.
-            wet = channel == 0 && channels(source, input) >= 4 && std::strstr(device, "Nano Cortex");
-            if (setting.monitor == 3 && (!wet || split || pair != 0))
-                return fail("Wet monitoring requires Nano Cortex Dry Input 1 and USB output 1–2.");
-        }
-        if (live && (channel < 0 || UInt32(channel) >= channels(source, input)))
-            return fail("Select a connected guitar input");
+        ampTail = 0;
+        if (live && !route.valid(channel, int(channels(source, input))))
+            return fail("Check the guitar input and FX return channels in Audio settings.");
+        if (live && route.fxFirst < 0 && (setting.monitor == 3 || setting.clipGuitar == 3))
+            return fail("Choose an FX return or switch to the guitar input in Audio settings.");
         auto outRate = value<Float64>(dest, kAudioDevicePropertyNominalSampleRate);
         sr = live ? value<Float64>(source, kAudioDevicePropertyNominalSampleRate) : outRate;
-        if (sr < 16000 || sr > 192000 || outRate < 16000 || outRate > 192000)
+        if (!std::isfinite(sr) || !std::isfinite(outRate) || sr < 16000 || sr > 192000 || outRate < 16000 || outRate > 192000)
             return fail("Use an audio device at 44.1 or 48 kHz");
+        if (live && !amp.prepare(resources / "5153.nam", resources / "Cabinets.fir", sr, cabinet, lite))
+            return fail("Cannot prepare the bundled NAM amp. Reinstall the complete AutoDrum app.");
         hostTicksPerFrame = AudioGetHostClockFrequency() / sr;
         if (live && frames > 0) {
             changeIn.set(source, frames);
@@ -432,10 +444,24 @@ int adDevices(ADDevice *list, int max, uint32_t *defaultOutput) {
     }
     return n;
 }
+int adChannelName(uint32_t device, int isInput, int channel, char *text, uint32_t size) {
+    if (!text || !size || channel < 1)
+        return 0;
+    AudioObjectPropertyAddress address{kAudioObjectPropertyElementName,
+                                       isInput ? input : output, UInt32(channel)};
+    CFStringRef s = nullptr;
+    UInt32 bytes = sizeof(s);
+    if (AudioObjectGetPropertyData(device, &address, 0, nullptr, &bytes, &s) || !s)
+        return 0;
+    const bool ok = CFStringGetCString(s, text, size, kCFStringEncodingUTF8);
+    CFRelease(s);
+    return ok && text[0];
+}
 ADHandle adCreate(const char *file) {
     auto engine = std::make_unique<Audio>();
     if (!engine->kit.load(file))
         return nullptr;
+    engine->resources = std::filesystem::path(file).parent_path();
     return engine.release();
 }
 void adDestroy(ADHandle h) { delete static_cast<Audio *>(h); }
@@ -444,6 +470,14 @@ void adSet(ADHandle h, ADParams p) {
     a.setting = p;
     if (a.out)
         a.params.push(p);
+}
+void adRoute(ADHandle h, int first, int stereo, int mono, int cabinet, int lite) {
+    auto &a = audio(h);
+    if (a.out || a.in)
+        return;
+    a.route = {first, bool(stereo), bool(mono)};
+    a.cabinet = cabinet;
+    a.lite = lite;
 }
 void adStrike(ADHandle h, int drum) { audio(h).pads.push(drum); }
 void adRearm(ADHandle h) { audio(h).pads.push(-1); }
@@ -483,14 +517,14 @@ int adRecord(ADHandle h, const char *path) {
 int adEndRecord(ADHandle h) { return audio(h).take.stop(); }
 int adClipReady(ADHandle h) {
     auto &a = audio(h);
-    return a.out && a.live && a.wet && !a.take.enabled ? int(a.sr) : 0;
+    return a.out && a.live && !a.take.enabled ? int(a.sr) : 0;
 }
 int adClipBegin(ADHandle h, float wetGain, float drumGain) {
     auto &a = audio(h);
     int rate = adClipReady(h);
     if (!rate || a.clip.active())
         return 0;
-    a.clip.start(wetGain, drumGain);
+    a.clip.start(wetGain, drumGain, a.setting.clipGuitar);
     return rate;
 }
 void adClipEnd(ADHandle h) { audio(h).clip.stop(); }

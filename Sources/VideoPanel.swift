@@ -20,7 +20,7 @@ struct RecordButtons: View {
           }
         }.buttonStyle(Tile()).disabled(!s.playing || video.usesAudio)
           .opacity(s.playing && !video.usesAudio ? 1 : 0.50)
-          .help("Save a dry guitar WAV, drum WAV and MIDI during a jam")
+          .help("Save the selected guitar input as WAV, drum WAV and MIDI during a jam")
       }
       if video.phase == .recording && video.options.useVoice {
         Button(action: video.toggleVoice) {
@@ -45,7 +45,7 @@ struct RecordButtons: View {
       }.buttonStyle(Tile(active: video.busy))
         .disabled(s.recording || video.phase == .finishing || s.mode == .preview || s.requesting)
         .help(video.phase == .recording ? "Finish the MP4 (⌘R)"
-          : "Record the app, camera, wet guitar, drums and optional voice (⌘R)")
+          : "Record the app, camera, guitar, drums and optional voice (⌘R)")
     }.fixedSize(horizontal: true, vertical: false)
   }
 }
@@ -100,9 +100,27 @@ private struct VideoSources: View {
         }.disabled(video.mics.isEmpty)
       }
       Line()
-      LabelCaps("Recording mix")
-      MovieFader(label: "Wet guitar · USB 3–4", value: $video.options.guitarDB,
-                 level: s.meters.wet, reset: 0, upper: 18)
+      HStack {
+        LabelCaps("MP4 guitar")
+        Spacer()
+        Menu {
+          ForEach(s.clipChoices, id: \.rawValue) { choice in
+            Button { s.settings.clipSource = choice } label: {
+              if s.settings.clipSource == choice { Label(s.sourceName(choice), systemImage: "checkmark") }
+              else { Text(s.sourceName(choice)) }
+            }
+          }
+        } label: {
+          HStack(spacing: 4) {
+            Text(s.sourceName(s.settings.clipSource)).lineLimit(1).minimumScaleFactor(0.84)
+            Image(systemName: "chevron.down").font(.caption)
+          }.foregroundStyle(Color.ember)
+        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+          .disabled(video.busy || s.input == nil)
+          .help("Choose a guitar sound just for the MP4. Add an FX return in Audio settings.")
+      }
+      MovieFader(label: "Guitar · " + s.clipLabel, value: $video.guitarTrim,
+                 level: s.meters.wet, reset: video.recordingAmp ? -6 : 0, upper: 18)
       MovieFader(label: "Drums", value: $video.options.drumsDB,
                  level: s.meters.drums, reset: -3, upper: 12)
       if video.options.useVoice {
@@ -178,7 +196,7 @@ struct VideoPanel: View {
   var live: Bool { video.phase == .preview || video.phase == .starting }
   var hint: String {
     if let issue = video.issue { return issue }
-    if !s.hasNanoReturn { return "Choose Nano Cortex → Dry Input 1 in the main window to record wet guitar." }
+    if s.input == nil || s.output == nil { return "Choose a guitar input and a drum output in the main window." }
     if s.recording || s.mode == .preview { return "Stop the audio recording or kit preview to start a video." }
     if video.phase == .starting { return "Connecting your selected sources…" }
     if live { return "Play a few notes and check the mix. Use Stop video or ⌘R to save." }

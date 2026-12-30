@@ -1,23 +1,26 @@
+ARCH ?= $(shell uname -m)
 APP = AutoDrum.app/Contents
 SWIFT = $(wildcard Sources/*.swift)
-FLAGS = -Wall -Wextra -std=c++20 -O3 -ISources -mmacosx-version-min=14.0
-OBJ = .build/Jam.o .build/Audio.o .build/Take.o
+FLAGS = -arch $(ARCH) -Wall -Wextra -std=c++20 -O3 -ISources -mmacosx-version-min=14.0
+OBJ = .build/Jam.o .build/Audio.o .build/Take.o .build/Amp.o $(NAM_OBJ)
 FW = -framework CoreAudio -framework CoreFoundation -framework AudioToolbox -framework CoreMIDI
 
 .PHONY: all run test devices
 all: AutoDrum.app/Contents/_CodeSignature/CodeResources
 
+include Tools/nam.mk
+
 $(APP)/_CodeSignature/CodeResources: .build/AutoDrum Info.plist $(wildcard Resources/*)
 	mkdir -p $(APP)/MacOS $(APP)/Resources
 	cp Info.plist $(APP)/
-	cp Resources/* $(APP)/Resources/
+	cp Resources/* .build/deps/NAM-Credits.txt $(APP)/Resources/
 	cp .build/AutoDrum $(APP)/MacOS/
 	codesign --force --sign - --identifier local.jacob.AutoDrum AutoDrum.app
 	codesign --verify --strict AutoDrum.app
 
 .build/AutoDrum: $(SWIFT) $(OBJ)
 	mkdir -p .build/modules
-	swiftc -O -module-cache-path .build/modules -target $$(uname -m)-apple-macosx14.0 -import-objc-header Sources/Bridge.h $(SWIFT) $(OBJ) -lc++ $(FW) -framework AVKit -o $@
+	swiftc -O -module-cache-path .build/modules -target $(ARCH)-apple-macosx14.0 -import-objc-header Sources/Bridge.h $(SWIFT) $(OBJ) -lc++ $(FW) -framework AVKit -o $@
 
 .build/%.o: Sources/%.cpp $(wildcard Sources/*.hpp) Sources/Bridge.h Makefile
 	mkdir -p .build
@@ -43,7 +46,7 @@ riffs: .build/Jam.o
 	clang++ $(FLAGS) Tests/Riffs.cpp .build/Jam.o -o .build/riffs
 	.build/riffs
 
-check: test io riffs mix pulse groove smart clip-tap
+check: test io riffs mix pulse groove smart clip-tap routes amp-test
 
 smart: .build/Jam.o
 	clang++ $(FLAGS) Tests/Smart.cpp .build/Jam.o -o .build/smart-test
@@ -68,13 +71,13 @@ mix: .build/Jam.o
 	clang++ $(FLAGS) Tests/DrumMix.cpp .build/Jam.o -o .build/mix
 	.build/mix
 
-# Optional real-guitar tests. Only fetch-di uses the network.
+# Optional real-guitar tests. fetch-di downloads additional test fixtures.
 DI_PYTHON ?= .build/di/env/bin/python
 .PHONY: fetch-di check-di check-smart
 fetch-di:
 	python3 Tools/fetch_di.py
 
-.build/di/engine.dylib: Tests/DI.cpp .build/Jam.o
+.build/di/engine.dylib: Tests/DI.cpp .build/Jam.o .build/Amp.o $(NAM_OBJ)
 	mkdir -p .build/di
 	clang++ $(FLAGS) -dynamiclib $^ -o $@
 
@@ -95,10 +98,35 @@ clip-tap: .build/Jam.o
 CLIP_SOURCES = Sources/ClipAudio.swift Sources/ClipCanvas.swift Sources/ClipWriter.swift Sources/KitGeometry.swift
 .build/clip-test: Tests/Clip.swift $(CLIP_SOURCES) Sources/Bridge.h
 	mkdir -p .build/modules
-	swiftc -O -module-cache-path .build/modules -target $$(uname -m)-apple-macosx14.0 -import-objc-header Sources/Bridge.h $(CLIP_SOURCES) Tests/Clip.swift -o $@
+	swiftc -O -module-cache-path .build/modules -target $(ARCH)-apple-macosx14.0 -import-objc-header Sources/Bridge.h $(CLIP_SOURCES) Tests/Clip.swift -o $@
 
 # Needs native macOS encoding services and FFmpeg. Does not open devices.
 .PHONY: check-clip
 check-clip: .build/clip-test
 	@dir=$$(mktemp -d .build/movie.XXXXXXXX) && \
 	  .build/clip-test "$$dir/sync.mp4" && python3 Tools/check_clip.py "$$dir/sync.mp4"
+
+.PHONY: routes
+routes: .build/routes
+	.build/routes
+
+.build/routes: Tests/Routes.swift Sources/Routing.swift Sources/Bridge.h
+	mkdir -p .build/modules
+	swiftc -O -module-cache-path .build/modules -target $(ARCH)-apple-macosx14.0 -import-objc-header Sources/Bridge.h Sources/Routing.swift Tests/Routes.swift -o $@
+
+.PHONY: amp-test check-clip-rates package
+amp-test: .build/amp-test
+	.build/amp-test
+
+.build/amp-test: Tests/Amp.cpp Sources/Audio.cpp $(OBJ)
+	clang++ $(FLAGS) Tests/Amp.cpp $(filter-out .build/Audio.o,$(OBJ)) $(FW) -o $@
+
+check-clip-rates: .build/clip-test
+	@set -e; dir=$$(mktemp -d .build/rates.XXXXXXXX); \
+	for rate in 44100 48000 88200 96000 176400 192000; do \
+	  .build/clip-test "$$dir/$$rate.mp4" $$rate; \
+	  python3 Tools/check_clip.py "$$dir/$$rate.mp4"; \
+	done
+
+package:
+	sh Tools/package.sh

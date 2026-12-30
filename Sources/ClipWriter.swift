@@ -27,8 +27,8 @@ final class ClipWriter {
   var canAcceptFrame: Bool { video.isReadyForMoreMediaData || file.status != .writing }
 
   init(to url: URL, rate: Int32, options: ClipOptions, canvas: ClipCanvas) throws {
-    guard rate == 48000 || rate == 44100 else {
-      throw ClipError("Set the USB interface to 48 kHz before recording.")
+    guard [44100, 48000, 88200, 96000, 176400, 192000].contains(rate) else {
+      throw ClipError("Set your interface to 44.1 or 48 kHz in Audio MIDI Setup to record a video.")
     }
     destination = url
     self.rate = rate
@@ -64,7 +64,7 @@ final class ClipWriter {
     video.mediaTimeScale = rate
     audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
       AVFormatIDKey: kAudioFormatMPEG4AAC, AVNumberOfChannelsKey: 2,
-      AVSampleRateKey: rate, AVEncoderBitRateKey: 256_000,
+      AVSampleRateKey: rate % 44100 == 0 ? 44100 : 48000, AVEncoderBitRateKey: 256_000,
     ])
     audio.expectsMediaDataInRealTime = true
     video.expectsMediaDataInRealTime = true
@@ -110,7 +110,7 @@ final class ClipWriter {
 
   // Wait for the microphone's timestamp to cover each group of guitar
   // frames. Keep at least 1/4 s for delayed packets and UI mute events.
-  // Cap the wait so a failed microphone cannot stop the USB audio.
+  // Cap the wait so a failed microphone cannot stop the interface audio.
   @discardableResult
   func drain(final: Bool = false) throws -> Bool {
     guard file.status == .writing else { throw failure }
@@ -141,7 +141,7 @@ final class ClipWriter {
   func frame(_ camera: CIImage, host: Double, window: CGImage?) throws -> Bool {
     guard let origin = clock.origin else { return false }
     let time = host - origin
-    // A delayed microphone or camera must never move the USB audio.
+    // A delayed microphone or camera must never move the interface audio.
     // Drop stale exposures and preserve the actual times across a gap.
     guard time.isFinite, time >= -0.010, time <= clock.duration + 0.010,
           time - lastTime > 0.026 else { return false }
@@ -173,14 +173,14 @@ final class ClipWriter {
 
   func finish(_ done: @escaping (Result<SavedClip, Error>) -> Void) {
     guard lastTime >= 0, written > 0, pending.isEmpty, file.status == .writing else {
-      let error = file.error ?? ClipError("No complete video frame with USB audio. Try a longer clip.")
+      let error = file.error ?? ClipError("No complete video frame with guitar audio. Try a longer clip.")
       cancel()
       done(.failure(error))
       return
     }
     var notes: [String] = []
     if mix.wetPeak < 0.0001 {
-      notes.append("No wet guitar was detected on Nano USB 3–4. Check the preset and wet meter.")
+      notes.append("No guitar was detected in the video mix. Check MP4 guitar and its meter in Video.")
     }
     if options.useVoice {
       if mix.voice.peak < 0.0001 {

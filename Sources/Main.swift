@@ -65,7 +65,7 @@ import SwiftUI
     window.makeKeyAndOrderFront(nil)
     app.activate(ignoringOtherApps: true)
   }
-  @objc func preferences() { studio.showPreferences = true }
+  @objc func preferences() { studio.preferences() }
   @objc func video() { studio.video.open() }
   @objc func help() { studio.showHelp = true }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

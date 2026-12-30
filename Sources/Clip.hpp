@@ -11,12 +11,15 @@ class ClipTap {
     std::atomic<bool> enabled{false}, writing{false};
     ADClipBlock block{};
     uint64_t total = 0;
+    int selected = 1;
     float guitar = 0, drums = 0;
 
   public:
     std::atomic<uint32_t> lost{0};
     bool active() const { return enabled; }
-    void start(float wetGain, float drumGain) {
+    int source() const { return selected; }
+    void start(float wetGain, float drumGain, int source = 3) {
+        selected = source;
         queue.reset();
         lost = 0;
         total = 0;
@@ -43,8 +46,8 @@ class ClipTap {
         block.wetPeak = 0;
         return true;
     }
-    // The dry input, monitored guitar, metronome and voice are never
-    // present in these arguments. Limit only after summing in the voice.
+    // Only the chosen guitar source and isolated drums enter the clip.
+    // Monitor gain and click stay local. Limit after adding voice.
     bool append(float wl, float wr, float dl, float dr) {
         block.wetPeak = std::max({block.wetPeak, std::abs(wl), std::abs(wr)});
         block.samples[2 * block.count] = guitar * wl + drums * dl;

@@ -2,94 +2,6 @@ import AVFoundation
 import CoreAudio
 import SwiftUI
 
-struct Device: Identifiable, Equatable {
-  let id: UInt32
-  let uid, name: String
-  let inputs, outputs, frames: Int
-  let rate: Double
-  let transport: UInt32
-  var nano: Bool { name.localizedCaseInsensitiveContains("Nano Cortex") }
-  var builtIn: Bool { transport == kAudioDeviceTransportTypeBuiltIn }
-  var isInterface: Bool {
-    nano
-      || (inputs > 0 && outputs > 0
-        && (transport == kAudioDeviceTransportTypeUSB
-          || transport == kAudioDeviceTransportTypeThunderbolt))
-  }
-  var inputNames: [String] {
-    if nano {
-      return ["Dry Input 1", "Dry Input 2", "3   Wet Signal L", "4   Wet Signal R"].prefix(inputs)
-        .map { $0 }
-    }
-    return (0..<inputs).map { "Input \($0+1)" }
-  }
-  var outputNames: [String] {
-    if nano { return ["1–2   Direct playback"] }
-    if outputs == 1 { return ["Mono"] }
-    return (0..<(outputs / 2)).map { "Outputs \(2*$0+1)–\(2*$0+2)" }
-  }
-  init(_ raw: ADDevice) {
-    id = raw.id
-    uid = withUnsafeBytes(of: raw.uid) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-    name = withUnsafeBytes(of: raw.name) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-    inputs = Int(raw.inputs)
-    outputs = Int(raw.outputs)
-    frames = Int(raw.frames)
-    rate = raw.rate
-    transport = raw.transport
-  }
-}
-
-struct Settings: Codable, Equatable {
-  var style = 0, pedal = 1, tempoMode = 0, monitor = 0
-  var bpm = 140.0, threshold = -40.0, energy = 66.0, fills = 44.0, humanize = 22.0
-  var guitar = 54.0, drums = 70.0, kick = 100.0, snare = 100.0, cymbals = 100.0, toms = 100.0
-  // Existing settings predate Punch. Keep their mix, routing and other preferences.
-  private var savedPunch: Double?
-  var punch: Double {
-    get { savedPunch ?? 60 }
-    set { savedPunch = newValue }
-  }
-  private var savedWetDB: Double?
-  var wetDB: Double {
-    get { savedWetDB ?? -9 }
-    set { savedWetDB = max(-42, min(0, newValue)) }
-  }
-  // Optionals let previous installations keep their routing and mix.
-  private var savedLockTempo: Bool?
-  private var savedMetronome: Bool?
-  private var savedClickLevel: Double?
-  var lockTempo: Bool {
-    get { savedLockTempo ?? true }
-    set { savedLockTempo = newValue }
-  }
-  var metronome: Bool {
-    get { savedMetronome ?? true }
-    set { savedMetronome = newValue }
-  }
-  var clickLevel: Double {
-    get { savedClickLevel ?? 60 }
-    set { savedClickLevel = max(0, min(100, newValue)) }
-  }
-  var frames = 128, channel = 0, pair = 0
-  var inputUID = "", outputUID = ""
-  var halfTime: Bool { tempoMode == 2 }
-  var fixed: Bool { tempoMode == 1 }
-  var usesClick: Bool { fixed && metronome && style != 5 }
-  var referenceBPM: Double { halfTime ? bpm * 0.5 : bpm }
-  func params(_ muteMonitor: Bool) -> ADParams {
-    ADParams(
-      style: Int32(style), pedal: Int32(pedal), tempoMode: Int32(tempoMode),
-      monitor: muteMonitor ? 0 : Int32(monitor), bpm: Float(bpm), threshold: Float(threshold),
-      energy: Float(energy / 100), fills: Float(fills / 100), humanize: Float(humanize / 100),
-      guitar: Float(monitor == 3 ? pow(10, wetDB / 20) : guitar / 100),
-      drums: Float(drums / 100), kick: Float(kick / 100),
-      snare: Float(snare / 100), cymbals: Float(cymbals / 100), toms: Float(toms / 100),
-      punch: Float(punch / 100), lockTempo: lockTempo ? 1 : 0, metronome: metronome ? 1 : 0,
-      clickLevel: Float(clickLevel / 100))
-  }
-}
-
 enum Mode: Int32 {
   case idle = -1
   case pads, preview, live
@@ -124,6 +36,7 @@ struct Display: Equatable {
   @Published var issue: String?
   @Published var notice: String?
   @Published var showPreferences = false
+  @Published var preferencesTab = 0
   @Published var showHelp = false
   @Published var showMixer = false
   @Published var showBalance = false
@@ -146,26 +59,51 @@ struct Display: Equatable {
   var outputs: [Device] { devices.filter { $0.outputs > 0 } }
   var input: Device? { inputs.first { $0.uid == settings.inputUID } }
   var output: Device? { outputs.first { $0.uid == settings.outputUID } }
-  var hasNanoReturn: Bool {
-    guard let input else { return false }
-    return input.nano && input.inputs >= 4 && settings.channel == 0
-  }
+  var fx: Bus? { settings.fxBus(input) }
   var canMixWet: Bool {
-    guard let input, input.nano, input.inputs >= 4, input.id == output?.id else { return false }
-    return settings.channel == 0 && settings.pair == 0
+    input?.nano == true && fx != nil && input?.id == output?.id && settings.pair == 0
+  }
+  var monitorNames: [String] {
+    var labels = ["Off", "Input", "NAM"]
+    if canMixWet { labels.append("Wet") }
+    else if input?.nano == false && fx != nil { labels.append("FX") }
+    return labels
   }
   var monitorChoice: Int {
-    get { settings.monitor }
+    get { monitorNames.indices.contains(settings.monitor) ? settings.monitor : 0 }
     set {
-      if newValue == 3 {
+      guard monitorNames.indices.contains(newValue), input?.builtIn == false else { return }
+      if newValue == 3 && canMixWet {
         showBalance = true
       } else {
-        if settings.monitor == 3 {
+        if settings.monitor == 3 && canMixWet {
           message("For direct sound, turn off Mute Guitar Output on your Nano.", 7)
+        } else if newValue == 2 {
+          message("Use headphones or monitors. Turn off direct guitar monitoring to avoid doubling.", 7)
         }
         settings.monitor = newValue
       }
     }
+  }
+  var clipChoices: [GuitarSource] {
+    if input == nil || input?.builtIn == true { return [.automatic, .input] }
+    return fx == nil ? [.automatic, .input, .amp] : [.automatic, .input, .amp, .fx]
+  }
+  func sourceName(_ source: GuitarSource) -> String {
+    switch source {
+    case .automatic: return "Auto · " + sourceName(settings.defaultSource(input))
+    case .input: return "Input \(settings.channel + 1)"
+    case .amp: return "NAM A2"
+    case .fx:
+      if input?.nano == true { return "Wet USB 3–4" }
+      return "FX return \(fx?.numbers ?? "")"
+    }
+  }
+  var clipLabel: String { sourceName(settings.resolvedSource(input)) }
+  var routeLocked: Bool { busy || requesting || video.usesAudio }
+  func preferences(_ tab: Int = 0) {
+    preferencesTab = tab
+    showPreferences = true
   }
   var busy: Bool { mode == .live || mode == .preview }
   var playing: Bool { mode == .live }
@@ -250,6 +188,9 @@ struct Display: Equatable {
       return "Guitar through Nano Cortex  ·  Drums through \(output?.name ?? "selected output")"
     }
     if input?.builtIn == true { return "Use headphones to prevent drum feedback" }
+    if settings.monitor == 2 { return "5153  ·  \(AmpSettings.cabinets[settings.amp.cabinet])  ·  Start Jam to hear your guitar" }
+    if settings.monitor == 3 { return "FX return \(fx?.numbers ?? "")  ·  Input \(settings.channel + 1) triggers the drums" }
+    if settings.monitor == 0 { return "Already hearing your guitar? Leave Off selected. For a guitar plugged straight in, try NAM." }
     return "Start a jam, then play your first note"
   }
   init(folder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
@@ -277,43 +218,69 @@ struct Display: Equatable {
     timer = t
   }
   deinit { adDestroy(engine) }
-  func apply() { adSet(engine, settings.params(input?.builtIn == true)) }
+  func apply() { adSet(engine, settings.params(input)) }
   func refresh() {
     var raw = Array(repeating: ADDevice(), count: 128)
     var preferred: UInt32 = 0
     let n = adDevices(&raw, 128, &preferred)
-    let found = raw.prefix(Int(n)).map(Device.init)
+    // Drivers may describe inputs as Instrument, Line, Loopback, etc.
+    // Read these labels off the audio thread, once per connected device.
+    let found = raw.prefix(Int(n)).map { info -> Device in
+      var d = Device(info)
+      guard !d.nano && !d.builtIn else { return d }
+      if let old = devices.first(where: { $0.uid == d.uid && $0.id == d.id
+        && $0.inputs == d.inputs && $0.outputs == d.outputs && $0.rate == d.rate }) {
+        d.inputLabels = old.inputLabels
+        d.outputLabels = old.outputLabels
+      } else {
+        func labels(_ count: Int, input: Bool) -> [String] {
+          (0..<min(128, count)).map { i in
+            var chars = [CChar](repeating: 0, count: 256)
+            guard adChannelName(d.id, input ? 1 : 0, Int32(i + 1), &chars, 256) != 0 else { return "" }
+            return String(cString: chars)
+          }
+        }
+        d.inputLabels = labels(d.inputs, input: true)
+        d.outputLabels = labels(d.outputs, input: false)
+      }
+      return d
+    }
     if found == devices && (mode != .idle || (input != nil && output != nil)) { return }
+    let oldInput = input, oldOutput = output
     devices = found
-    if mode != .idle && (output?.id != activeOutput || (playing && input?.id != activeInput)) {
+    if mode != .idle && (output?.id != activeOutput || output?.outputs != oldOutput?.outputs
+      || output?.rate != oldOutput?.rate || (playing && (input?.id != activeInput
+        || input?.inputs != oldInput?.inputs || input?.rate != oldInput?.rate))) {
       stop()
-      message("Audio device disconnected. Check your routing.", 7)
+      message("Audio device changed. Check your routing before restarting.", 7)
     }
     guard mode == .idle else { return }
-    if settings.inputUID.isEmpty,
-      let choice = inputs.first(where: { $0.nano }) ?? inputs.first(where: { $0.isInterface })
-    {
-      chooseInput(choice)
-    }
-    if settings.outputUID.isEmpty {
-      let direct = outputs.first { $0.nano }
-      let fallback = outputs.first { $0.id == preferred } ?? outputs.first
-      if let choice = (input?.nano == true ? direct : nil) ?? fallback { chooseOutput(choice) }
-    }
-    if let i = input, settings.channel >= i.inputNames.count { settings.channel = 0 }
-    if let o = output, settings.pair >= o.outputNames.count { settings.pair = 0 }
+    var next = settings
+    next.reconcile(found, preferred: preferred)
+    if next != settings { settings = next }
+    if input?.uid != oldInput?.uid && video.phase == .setup { video.refreshDevices() }
   }
   func chooseInput(_ d: Device) {
+    guard !routeLocked else { return }
     if mode == .pads { stop() }
-    settings.inputUID = d.uid
-    settings.channel = 0
-    settings.monitor = 0
+    settings.selectInput(d)
+    if video.phase == .setup { video.refreshDevices() }
+  }
+  func chooseChannel(_ index: Int) {
+    guard !routeLocked, let input, input.inputNames.indices.contains(index) else { return }
+    if mode == .pads { stop() }
+    settings.selectChannel(index, input: input)
   }
   func chooseOutput(_ d: Device) {
+    guard !routeLocked else { return }
     if mode == .pads { stop() }
-    if settings.monitor == 3 && d.id != input?.id { settings.monitor = 0 }
-    settings.outputUID = d.uid
-    settings.pair = 0
+    if settings.monitor == 3 && input?.nano == true && d.id != input?.id { settings.monitor = 0 }
+    settings.selectOutput(d)
+  }
+  func choosePair(_ index: Int) {
+    guard !routeLocked, let output, output.outputBuses.indices.contains(index) else { return }
+    if mode == .pads { stop() }
+    settings.pair = index
   }
   func message(_ text: String, _ seconds: Double = 3) {
     notice = text
@@ -389,7 +356,7 @@ struct Display: Equatable {
       return
     }
     guard input != nil, output != nil else {
-      showPreferences = true
+      preferences()
       return
     }
     guard !requesting else { return }
@@ -408,7 +375,7 @@ struct Display: Equatable {
   }
   func denied() {
     issue =
-      "Allow AutoDrum in System Settings → Privacy & Security → Microphone. macOS requires this for the USB guitar input too. Then reopen AutoDrum."
+      "Allow AutoDrum in System Settings → Privacy & Security → Microphone. macOS requires this for an audio interface too. Then reopen AutoDrum."
   }
   func start(_ newMode: Mode) {
     guard !recording else { return }
@@ -423,10 +390,17 @@ struct Display: Equatable {
       return
     }
     let s = settings
+    guard let bus = settings.outputBus(dest) else {
+      issue = "Select a drum output channel in Audio settings."
+      return
+    }
+    let hardware = fx
+    adRoute(engine, Int32(hardware?.first ?? -1), hardware?.stereo == true ? 1 : 0,
+            bus.stereo ? 0 : 1, Int32(s.amp.cabinet), s.amp.lite ? 1 : 0)
     apply()
     guard
       adStart(
-        engine, newMode.rawValue, input?.id ?? 0, Int32(s.channel), dest.id, Int32(s.pair * 2),
+        engine, newMode.rawValue, input?.id ?? 0, Int32(s.channel), dest.id, Int32(bus.first),
         Int32(s.frames)) != 0
     else {
       issue = String(cString: adError(engine))

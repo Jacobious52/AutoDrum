@@ -2,6 +2,13 @@ import SwiftUI
 
 struct InputPanel: View {
   @ObservedObject var s: Studio
+  var monitorHint: String {
+    if s.input == nil { return "Select an interface or open Setup." }
+    if s.input?.builtIn == true { return "Mic input · Use headphones." }
+    if s.input?.nano == true { return "Wet guitar stays on the Nano." }
+    if let fx = s.fx { return "Direct sound · FX on input \(fx.numbers)" }
+    return "Off for direct sound. Try NAM for a guitar plugged straight in."
+  }
   var body: some View {
     let ins = s.inputs
     let outs = s.outputs
@@ -23,12 +30,9 @@ struct InputPanel: View {
           name: "Input channel",
           value: ch.indices.contains(s.settings.channel) ? ch[s.settings.channel] : "Channel",
           items: ch
-        ) {
-          if $0 != 0 && s.settings.monitor == 3 { s.settings.monitor = 0 }
-          s.settings.channel = $0
-        }
+        ) { s.chooseChannel($0) }
         .disabled(ch.isEmpty)
-      }.disabled(s.busy || s.requesting)
+      }.disabled(s.routeLocked)
       LevelMeter(name: "Input level", level: s.meters.input, threshold: s.settings.threshold)
       Fader(
         name: "Threshold", value: $s.settings.threshold, limits: -60 ... -16, unit: " dB",
@@ -41,33 +45,35 @@ struct InputPanel: View {
         HStack {
           Text("Guitar monitor").font(.system(size: 13, weight: .medium))
           Spacer()
-          if s.canMixWet {
+          if s.settings.monitor == 2 {
+            Button("Amp settings") { s.preferences(1) }
+              .buttonStyle(.plain).font(.system(size: 12, weight: .medium))
+              .foregroundStyle(Color.ember)
+          } else if s.canMixWet {
             Button("Nano mix") { s.showBalance = true }
               .buttonStyle(.plain).font(.system(size: 12, weight: .medium))
               .foregroundStyle(Color.ember)
               .help("Balance the Nano’s wet guitar against the USB drums")
-              .popover(isPresented: $s.showBalance) { NanoBalance(s: s) }
+          } else {
+            Button("Setup") { s.preferences() }
+              .buttonStyle(.plain).font(.system(size: 12, weight: .medium))
+              .foregroundStyle(Color.ember)
           }
         }
-        Switcher(
-          names: s.canMixWet ? ["Off", "Clean", "Drive", "Wet"] : ["Off", "Clean", "Drive"],
-          index: $s.monitorChoice
-        )
+        .popover(isPresented: $s.showBalance) { NanoBalance(s: s) }
+        Switcher(names: s.monitorNames, index: $s.monitorChoice)
         .disabled(s.input?.builtIn == true || s.input == nil)
         if s.settings.monitor == 0 {
-          Text(
-            s.input?.nano == true
-              ? "Wet guitar stays on the Nano." : "Use direct monitoring or an amp sim."
-          )
-          .font(.system(size: 12)).foregroundStyle(Color.muted).frame(
-            height: s.input?.nano == true ? 18 : 30, alignment: .topLeading)
+          Text(monitorHint)
+            .font(.system(size: 12)).foregroundStyle(Color.muted)
+            .fixedSize(horizontal: false, vertical: true)
         } else {
           if s.settings.monitor == 3 {
             Fader(
-              name: "Wet guitar", value: $s.settings.wetDB, limits: -42...0, unit: " dB",
+              name: s.canMixWet ? "Wet guitar" : "FX return " + (s.fx?.numbers ?? ""), value: $s.settings.wetDB, limits: -42...0, unit: " dB",
               fixed: -9
             )
-            .help("Trim the stereo wet return. Your dry channel still triggers the drums.")
+            .help("Trim the effects return. Your guitar input still triggers the drums.")
           } else {
             Fader(name: "Guitar level", value: $s.settings.guitar, fixed: 54)
           }
@@ -82,10 +88,10 @@ struct InputPanel: View {
         ) { s.chooseOutput(outs[$0]) }
         if pairs.count > 1 {
           Select(
-            name: "Channel pair",
+            name: "Output channels",
             value: pairs.indices.contains(s.settings.pair) ? pairs[s.settings.pair] : "Outputs",
             items: pairs
-          ) { s.settings.pair = $0 }
+          ) { s.choosePair($0) }
         } else if s.output?.nano == true {
           Text("USB 1–2  ·  Bypasses effects").font(.system(size: 12)).foregroundStyle(Color.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -93,7 +99,7 @@ struct InputPanel: View {
               "If your guitar is much louder, check Settings → USB Playback Volume in Cortex Cloud. The Nano defaults to −6 dB."
             )
         }
-      }.disabled(s.busy || s.requesting)
+      }.disabled(s.routeLocked)
       LevelMeter(name: "Output level", level: s.meters.output)
       Fader(
         name: "Drum level", value: $s.settings.drums, limits: 0...400, fixed: 100,
@@ -320,7 +326,7 @@ struct TopBar: View {
         Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.ember)
           .help("\(s.meters.errors) audio interruptions. Try a larger buffer.")
       }
-      SmallButton(icon: "gearshape", hint: "Audio settings") { s.showPreferences = true }
+      SmallButton(icon: "gearshape", hint: "Audio settings") { s.preferences() }
       SmallButton(icon: "questionmark.circle", hint: "Getting started") { s.showHelp = true }
     }.padding(.leading, 94).padding(.trailing, 20).frame(height: 62).background(Color(0x191a1d))
   }

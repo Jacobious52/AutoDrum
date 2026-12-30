@@ -4,15 +4,15 @@ import CoreImage
 
 @main
 struct ClipTests {
-  static let rate = 48000
+  static let rate = CommandLine.arguments.count > 2 ? Int(CommandLine.arguments[2])! : 48000
   static let start = 1000.0
   static func host(_ t: Double) -> UInt64 {
     CMClockConvertHostTimeToSystemUnits(CMTime(seconds: start + t, preferredTimescale: 1_000_000_000))
   }
   static func fill(_ block: inout ADClipBlock, _ i: Int) {
     block.first = UInt64(i)
-    block.count = 128
-    let end = Double(i + 128) / Double(rate)
+    block.count = UInt32(min(128, 4 * rate - i))
+    let end = Double(i + Int(block.count)) / Double(rate)
     block.hostEnd = host(end + sin(12 * end) * 0.0002)
     block.tempo = 75
     block.progress = Float(end.truncatingRemainder(dividingBy: 3.2) / 3.2)
@@ -29,7 +29,7 @@ struct ClipTests {
       let data = raw.bindMemory(to: Float.self)
       for j in 0..<Int(block.count) {
         let t = Double(i + j) / Double(rate)
-        if (i + j) % rate < 6000 {
+        if (i + j) % rate < rate / 8 {
           data[j * 2] = Float(0.25 * sin(2 * Double.pi * 400 * t))
           data[j * 2 + 1] = Float(0.2 * sin(2 * Double.pi * 800 * t))
         }
@@ -74,7 +74,7 @@ struct ClipTests {
     let distance = Double(128) / Double(rate)
     block.count = 128
     var worst = 0.0
-    for i in 0..<337_500 {
+    for i in 0..<(900 * rate / 128) {
       let t = Double(i + 1) * distance
       block.first = UInt64(i * 128)
       block.hostEnd = host(t * 1.00009 + 0.0006 * sin(65 * t))
@@ -95,6 +95,7 @@ struct ClipTests {
     precondition(samples.allSatisfy { abs($0) < 0.901 })
     precondition(abs(samples[0] - 2 * samples[1]) < 0.0001)
     // Exercise mute and unmute inside the writer holdback window.
+    let rate = 48000 // Fixed sample offsets for the mute ramp test only.
     var live = try ClipMix(rate: Double(rate), voiceGain: 1)
     live.voice.add([Float](repeating: 0.2, count: 1024), at: start, rate: Double(rate))
     live.mute(true, at: start + 0.005)
@@ -134,10 +135,10 @@ struct ClipTests {
       var block = ADClipBlock()
       fill(&block, i)
       try writer.addAudio(&block)
-      let current = i + 128
+      let current = i + Int(block.count)
       // A simulated camera delivers its frames 80 ms late. Drop one
       // exposure entirely. Neither should shift the recorded image.
-      if current >= nextFrame * 1600 + 3840 && nextFrame < 120 {
+      if current >= nextFrame * rate / 30 + rate * 8 / 100 && nextFrame < 120 {
         if nextFrame != 21 {
           let t = Double(nextFrame) / 30
           let limit = Date().addingTimeInterval(2)
@@ -154,7 +155,7 @@ struct ClipTests {
       }
       // Simulate a 44.1 kHz mic delivering 40 ms packets 420 ms late.
       // It pulses 1/2 s after each flash in both output channels.
-      if current >= (nextVoice + 1) * 1920 + 20160 || current == 4 * rate {
+      if current >= (nextVoice + 1) * rate / 25 + rate * 42 / 100 || current == 4 * rate {
         repeat {
           let v = (0..<1764).map { k -> Float in
             let t = Double(nextVoice * 1764 + k) / 44100
@@ -168,7 +169,7 @@ struct ClipTests {
         } while current == 4 * rate && nextVoice < 100
       }
       try writer.drain()
-      first += 128
+      first += Int(block.count)
     }
     precondition(first == 4 * rate)
     // A real stop drains the camera buffers whose exposure precedes

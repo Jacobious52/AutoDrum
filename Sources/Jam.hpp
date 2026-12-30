@@ -16,7 +16,7 @@ enum TempoMode { AutoTempo, FixedTempo, HalfTime };
 enum Pedal { Follow, Smart, Sixteenths };
 constexpr uint8_t notes[] = {36, 38, 42, 46, 51, 49, 52, 50, 47, 43, 53};
 constexpr ADParams defaults{0, Smart, AutoTempo, 2, 140, -40, .66, .44, .22,
-                            .54, .70, 1, 1, 1, 1, .6, 1, 1, .6};
+                            .54, .70, 1, 1, 1, 1, .6, 1, 1, .6, 1, 3, -57, 0};
 struct Sample {
     std::vector<float> data, punchDelta;
     int length = 0;
@@ -172,15 +172,6 @@ struct Filter {
     }
 };
 
-class Amp {
-    Filter cut, boost, low, scoop, presence, cab, cab2;
-    float last = 0, env = 0, gate = 0, release = 0, dc = 0;
-
-  public:
-    void reset(double sr);
-    float tick(float x, float threshold);
-};
-
 struct Hit {
     int64_t frame;
     uint8_t drum, velocity;
@@ -212,7 +203,6 @@ class Jam {
     GuitarPhrase phrase;
     Tracker tracker;
     Click click;
-    Amp amp;
     const Kit *kit = nullptr;
     Observer *observer = nullptr;
     double sr = 48000, next = 0, period = 0, bpm = 0, demoNext = 0;
@@ -266,7 +256,7 @@ class Jam {
     void set(ADParams params);
     void strike(int drum);
     void render(float x, float &left, float &right, float &drumL, float &drumR,
-                float wetL = 0, float wetR = 0);
+                float wetL = 0, float wetR = 0, float modeled = 0);
     int64_t clock() const { return now; }
 };
 } // namespace ad

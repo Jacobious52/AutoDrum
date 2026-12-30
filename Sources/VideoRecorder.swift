@@ -34,6 +34,17 @@ import SwiftUI
   var canRecord: Bool { phase == .preview && image != nil && micReady && routeReady }
   var camera: AVCaptureDevice? { cameras.first { $0.uniqueID == options.cameraID } }
   var mic: AVCaptureDevice? { mics.first { $0.uniqueID == options.voiceID } }
+  var recordingAmp: Bool {
+    guard let s = studio else { return false }
+    return s.settings.resolvedSource(s.input) == .amp
+  }
+  var guitarTrim: Double {
+    get { recordingAmp ? options.ampDB : options.guitarDB }
+    set {
+      if recordingAmp { options.ampDB = newValue }
+      else { options.guitarDB = newValue }
+    }
+  }
   var routeReady: Bool {
     guard let s = studio, s.playing else { return false }
     return adClipReady(s.engine) != 0
@@ -108,8 +119,8 @@ import SwiftUI
     mics = AVCaptureDevice.DiscoverySession(
       deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified
     ).devices.filter {
-      $0.isConnected && !$0.localizedName.localizedCaseInsensitiveContains("Nano Cortex")
-        && $0.uniqueID != studio?.input?.uid
+      $0.isConnected && $0.uniqueID != studio?.input?.uid
+        && $0.localizedName != studio?.input?.name
     }
     if camera == nil {
       let preferred = cameras.first { $0.deviceType == .builtInWideAngleCamera }
@@ -130,7 +141,7 @@ import SwiftUI
       privacy = media == .video ? "Camera" : "Microphone"
       throw ClipError(media == .video
         ? "Allow Camera access for AutoDrum, or select App only."
-        : "Allow Microphone access for AutoDrum. macOS also requires it for the USB guitar input.")
+        : "Allow Microphone access for AutoDrum. macOS also requires it for an audio interface.")
     }
   }
 
@@ -138,8 +149,8 @@ import SwiftUI
     guard let s = studio, let window, phase == .setup else { return }
     issue = nil
     privacy = nil
-    guard s.hasNanoReturn, s.output != nil, !s.recording, s.mode != .preview else {
-      issue = "Select Nano Cortex → Dry Input 1 and a drum output in the main window."
+    guard s.input != nil, s.output != nil, !s.recording, s.mode != .preview else {
+      issue = "Choose a guitar input and a drum output in the main window."
       return
     }
     if options.layout.needsCamera && camera == nil {
@@ -165,7 +176,7 @@ import SwiftUI
           ownsJam = s.playing
         }
         guard s.playing, routeReady else {
-          throw ClipError("The Nano’s wet USB 3–4 return is unavailable. Check the input and restart the jam.")
+          throw ClipError("Check the guitar input and output in Audio settings, then restart the jam.")
         }
         let fail: (Error) -> Void = { [weak self] error in
           DispatchQueue.main.async { self?.failed(error, id: id) }
@@ -226,9 +237,9 @@ import SwiftUI
 
   func record() {
     guard let s = studio, let pipeline, canRecord else { return }
-    let rate = adClipBegin(s.engine, ClipOptions.gain(options.guitarDB),
+    let rate = adClipBegin(s.engine, ClipOptions.gain(guitarTrim),
                           ClipOptions.gain(options.drumsDB))
-    guard rate != 0 else { issue = "Check the Nano connection, then restart the preview."; return }
+    guard rate != 0 else { issue = "Check the audio interface, then restart the preview."; return }
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "yyyy-MM-dd HH.mm.ss.SSS"

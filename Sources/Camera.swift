@@ -2,7 +2,7 @@ import AVFoundation
 
 // The session is configured and started on its own queue. Connect only
 // the video port of the selected camera. Audio is opt-in and comes from
-// a specific microphone, never the system default or the Nano interface.
+// a specific microphone, never the system default or the selected guitar interface.
 final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
   AVCaptureAudioDataOutputSampleBufferDelegate
 {

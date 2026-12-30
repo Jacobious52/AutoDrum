@@ -13,7 +13,9 @@ def check(path):
     assert len(info['streams']) == 2
     v, a = sorted(info['streams'], key=lambda i: i['codec_type'], reverse=True)
     assert (v['codec_name'], v['width'], v['height']) == ('h264', 1920, 1080)
-    assert (a['codec_name'], int(a['sample_rate']), a['channels']) == ('aac', 48000, 2)
+    rate = int(a['sample_rate'])
+    assert (a['codec_name'], a['channels']) == ('aac', 2)
+    assert rate in (44100, 48000)
     assert abs(float(a['duration']) - float(v['duration'])) <= .04
     frames = json.loads(out(['ffprobe', '-v', 'error', '-select_streams', 'v',
                              '-show_entries', 'frame=pts_time', '-of', 'json', path]))['frames']
@@ -26,22 +28,22 @@ def check(path):
     flashes = [t for i, t in enumerate(stamps) if light[i] > 150 and (i == 0 or light[i-1] < 50)]
     assert len(flashes) == 4, flashes
     pcm = array.array('f', out(decode+['-f', 'f32le', '-']))
-    assert len(pcm) == 48000 * 4 * 2
+    assert len(pcm) == rate * 4 * 2
     errors = []
     for n, t in enumerate(flashes):
         for offset, targets in [(0, (400, 800)), (.5, (1200, 1200))]:
-            begin = int((n+offset)*48000)
+            begin = int((n+offset)*rate)
             for c, hz in enumerate(targets):
                 channel = pcm[c::2]
                 onset = next(i for i in range(max(0, begin - 1440), begin+1440) if abs(channel[i]) > .06)
-                errors.append(abs(onset/48000 - t - offset))
+                errors.append(abs(onset/rate - t - offset))
                 signal = channel[begin+500:begin+5300]
                 energy = sum(x*x for x in signal)
-                power = sum(x*math.sin(i*2*math.pi*hz/48000) for i,x in enumerate(signal))**2
-                power += sum(x*math.cos(i*2*math.pi*hz/48000) for i,x in enumerate(signal))**2
+                power = sum(x*math.sin(i*2*math.pi*hz/rate) for i,x in enumerate(signal))**2
+                power += sum(x*math.cos(i*2*math.pi*hz/rate) for i,x in enumerate(signal))**2
                 assert energy > 30 and 2*power/(energy*len(signal)) > .98, (n, offset, c)
     assert max(errors) < .002, errors
-    print(f'H.264 1080p + stereo AAC, {len(stamps)} frames. 4 flashes, 8 stereo/mic cues.'
+    print(f'H.264 1080p + stereo AAC at {rate} Hz, {len(stamps)} frames. 4 flashes, 8 stereo/mic cues.'
           f' Max sync error in fixture {max(errors) * 1000:.2f} ms.')
 
 

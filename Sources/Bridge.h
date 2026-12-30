@@ -8,11 +8,13 @@ typedef struct {
     int style;     // Metalcore, breakdown, thrash, blast, groove, kicks only
     int pedal;     // follow, smart, sixteenths
     int tempoMode; // auto, fixed, or half-time auto
-    int monitor;   // off, clean, drive, Nano wet USB 3/4
+    int monitor;   // off, input, NAM A2, hardware FX return
     float bpm, threshold, energy, fills, humanize;
     float guitar, drums, kick, snare, cymbals, toms, punch;
     int lockTempo, metronome;
     float clickLevel;
+    int clipGuitar; // 1 = guitar input, 2 = NAM, 3 = FX return
+    float ampDrive, ampGate, ampPresence; // dB, independent of the pick detector
 } ADParams;
 
 typedef struct {
@@ -42,11 +44,16 @@ typedef struct {
 
 typedef void *ADHandle;
 int adDevices(ADDevice *list, int max, uint32_t *defaultOutput);
+// Optional hardware label for a one-based Core Audio channel.
+int adChannelName(uint32_t device, int isInput, int channel, char *text, uint32_t size);
 ADHandle adCreate(const char *kit);
 void adDestroy(ADHandle h);
 void adSet(ADHandle h, ADParams p);
 void adStrike(ADHandle h, int instrument);
 void adRearm(ADHandle h);
+// Route changes are made while stopped. fxFirst is zero-based or -1.
+// A mono output can target one physical channel on a multichannel interface.
+void adRoute(ADHandle h, int fxFirst, int fxStereo, int monoOutput, int cabinet, int lite);
 // mode 0 = audition only, 1 = preview, 2 = live
 int adStart(ADHandle h, int mode, uint32_t inId, int channel, uint32_t outId, int pair, int frames);
 void adStop(ADHandle h);

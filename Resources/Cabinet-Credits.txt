@@ -1,0 +1,13 @@
+Jester's Brutal Pack 1.0 · Modern 4×12
+Bastian Karschewski, Jester Dyne Productions
+https://www.jester-dyne-productions.com/brutal-ir-pack/
+CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/
+
+Dual mic   Patch 6 · Two dynamic mics, 75 W and bright 60 W
+Bright     Patch 7 · Vocal and dynamic mics, 75 W and bright 60 W
+Dark       Patch 4 · Supercardioid and dynamic mics, dark 60 W and 75 W
+
+The mono impulse responses were trimmed, faded and level matched at
+48 kHz by Tools/build_cabs.py. Source files and credits for these IRs
+https://github.com/SeanSnaider/BellyDSP/tree/6100f85509d9cb4f4e352b0f6551c9857bd09c85/content/irs/Modern%204x12
+https://github.com/SeanSnaider/BellyDSP/blob/6100f85509d9cb4f4e352b0f6551c9857bd09c85/content/manifest.json

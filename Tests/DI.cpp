@@ -1,6 +1,7 @@
 // Offline entry point for Tools/check_di.py. The detector, clock, drum
 // samples and mixer are the ones used during a live jam. No audio devices.
 #include "Jam.hpp"
+#include "Amp.hpp"
 using namespace ad;
 
 namespace {
@@ -44,6 +45,14 @@ extern "C" int replayDIWithIntensity(const float *audio, int frames, int rate, c
     p.energy = intensity;
     p.monitor = output ? 2 : 0;
     p.guitar = .90f;
+    Amp amp;
+    std::vector<float> modeled;
+    if (output) {
+        if (!amp.prepare("Resources/5153.nam", "Resources/Cabinets.fir", rate, 0, false))
+            return -5;
+        modeled.resize(frames);
+        amp.process(audio, modeled.data(), frames, p);
+    }
     Trace trace(events, capacity);
     Jam jam;
     jam.reset(rate, &kit, &trace);
@@ -58,7 +67,7 @@ extern "C" int replayDIWithIntensity(const float *audio, int frames, int rate, c
         float l, r, dl, dr;
         if (!std::isfinite(audio[i]))
             return -2;
-        jam.render(clamp(audio[i], -1.f, 1.f), l, r, dl, dr);
+        jam.render(clamp(audio[i], -1.f, 1.f), l, r, dl, dr, 0, 0, output ? modeled[i] : 0);
         if (!std::isfinite(l + r + dl + dr) || std::max(std::abs(l), std::abs(r)) > .941f)
             return -3;
         if (before != jam.view.picks)

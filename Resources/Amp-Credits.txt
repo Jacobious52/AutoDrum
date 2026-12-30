@@ -1,0 +1,31 @@
+Boosted EVH 5153 · Neural Amp Modeler A2
+5153.nam contributed by @pippress to TONE3000's nam-wasm model library.
+https://www.tone3000.com/pipppriss
+https://github.com/tone-3000/nam-wasm/blob/2e5c6e23be653bddaf1b9241a19d7e602207670c/library/models/README.md
+https://github.com/tone-3000/nam-wasm/blob/2e5c6e23be653bddaf1b9241a19d7e602207670c/library/models/5153.nam
+SHA-256 d8f4fcde724e33a6eef2a54d69d81ba6af2996ff7395a4dc26e8425cb0f73e98
+
+The original file is bundled unchanged. See Cabinet-Credits.txt for the
+separate speaker responses and NAM-Credits.txt for the inference engine.
+
+MIT License
+
+Copyright (c) 2026 TONE3000
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

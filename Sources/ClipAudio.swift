@@ -15,12 +15,18 @@ struct ClipOptions: Codable, Equatable {
   var left = false, mirror = false
   var largeCamera = false
   var guitarDB = 0.0, drumsDB = -3.0, voiceDB = 0.0
+  // Keep the existing hardware trim when switching to the louder amp.
+  private var savedAmpDB: Double?
+  var ampDB: Double {
+    get { savedAmpDB ?? -6 }
+    set { savedAmpDB = max(-36, min(18, newValue)) }
+  }
   var cameraID = "", voiceID = ""
   var useVoice = false
   static func gain(_ db: Double) -> Float { Float(pow(10, db / 20)) }
 }
 
-// Derive movie time from the actual USB sample count. Smooth the small
+// Derive movie time from the actual input sample count. Smooth the small
 // difference between the device oscillator and the host clock. Camera and
 // mic PTS are converted to that same host clock, never timed at delivery.
 struct ClipClock {
@@ -31,7 +37,7 @@ struct ClipClock {
 
   mutating func accept(_ block: ADClipBlock) throws -> Double {
     guard block.count > 0, block.count <= AD_CLIP_FRAMES, block.first == frames else {
-      throw ClipError("USB audio skipped samples. Check the interface and try a larger buffer.")
+      throw ClipError("Guitar audio skipped samples. Check the interface and try a larger buffer.")
     }
     frames += Int64(block.count)
     let host = CMClockMakeHostTimeFromSystemUnits(block.hostEnd).seconds
