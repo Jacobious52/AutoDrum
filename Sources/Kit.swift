@@ -111,9 +111,10 @@ struct BeatBar: View {
   @ObservedObject var studio: Studio
   var body: some View {
     let m = studio.meters
-    let current = m.beat < 0 ? -1 : Int(m.progress * 16)
+    let style = studio.audibleStyle
+    let current = m.beat < 0 ? -1 : Int((m.progress * Double(style.pulses * 4)).rounded())
     HStack(spacing: 16) {
-      LabelCaps("4/4")
+      LabelCaps(style.meter)
       HStack(spacing: 8) {
         ForEach(0..<4, id: \.self) { beat in
           if studio.countIn {
@@ -125,8 +126,8 @@ struct BeatBar: View {
                 in: RoundedRectangle(cornerRadius: 5))
           } else {
             HStack(spacing: 3) {
-              ForEach(0..<4, id: \.self) { sub in
-                let step = beat * 4 + sub
+              ForEach(0..<style.pulses, id: \.self) { sub in
+                let step = beat * style.pulses + sub
                 RoundedRectangle(cornerRadius: 2)
                   .fill(
                     step == current

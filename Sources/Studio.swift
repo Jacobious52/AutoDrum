@@ -11,7 +11,10 @@ struct Display: Equatable {
   var wet = 0.0, drums = 0.0
   var beat = -1, bar = 0, phase = 0, frames = 0, rate = 0, errors = 0
   var kicks = 0, picks = 0
-  var lead = false
+  var lead = false, fillQueued = false
+  var style = 0
+  var section = 0, sectionBars = 0
+  var sectionQueued = false, learned = false
   var flashes = Array(repeating: 0.0, count: 11)
   var counts = Array(repeating: UInt32(0), count: 11)
   var seconds = 0.0
@@ -19,11 +22,6 @@ struct Display: Equatable {
 }
 
 @MainActor final class Studio: ObservableObject {
-  static let styles = KitPart.styles
-  static let hints = [
-    "Backbeat with open hats and ride", "Half-time snare and china", "Fast snare and open hats",
-    "Alternating snare and ride", "Pocket with ghost notes", "One kick for each pick attack",
-  ]
   let folder: URL
   let engine: ADHandle
   let video = VideoRecorder()
@@ -44,7 +42,8 @@ struct Display: Equatable {
     didSet {
       apply()
       if let data = try? JSONEncoder().encode(settings) {
-        UserDefaults.standard.set(data, forKey: "settings-v1")
+        // Keep v1 readable by older builds whose pickers had just six rows.
+        UserDefaults.standard.set(data, forKey: "settings-v2")
       }
     }
   }
@@ -117,12 +116,31 @@ struct Display: Equatable {
     return String(displayBPM)
   }
   var countIn: Bool { playing && meters.phase == 6 }
+  var audibleStyle: DrumStyle {
+    busy && meters.tempo > 0 ? DrumStyle.lookup(meters.style) : settings.drumStyle
+  }
+  var stylePending: Bool {
+    let target = meters.section == 2 && settings.hasSections ? settings.chorusStyle : settings.drumStyle
+    return playing && !countIn && !settings.kicksOnly && !audibleStyle.kicksOnly
+      && audibleStyle.id != target.id
+  }
+  var canFill: Bool { busy && !countIn && !settings.kicksOnly && meters.tempo > 0 }
+  func cueFill() {
+    if canFill { adFill(engine) }
+  }
+  func stepStyle(_ direction: Int) {
+    settings.style = settings.drumStyle.neighbor(direction, keepClock: playing).id
+  }
   var styleHint: String {
-    if settings.style == 4 && (settings.halfTime || (settings.tempoMode == 1 && settings.bpm < 100))
+    if stylePending { return "Next bar · Playing " + audibleStyle.name }
+    if settings.hasSections && settings.chorus != -1 {
+      return "Chorus · " + settings.chorusStyle.name
+    }
+    if settings.style == ADStyleGroove && (settings.halfTime || (settings.tempoMode == 1 && settings.bpm < 100))
     {
       return "Heavy backbeat on 2 and 4"
     }
-    return Studio.hints[settings.style]
+    return settings.drumStyle.hint
   }
   // Keep the stored Auto and Fixed mode IDs compatible with older versions.
   var tempoChoice: Int {
@@ -156,7 +174,7 @@ struct Display: Equatable {
   var detail: String {
     if let notice { return notice }
     if recording { return "Recording guitar, drums and MIDI" }
-    if mode == .preview { return "Previewing a 4/4 riff at \(displayBPM) BPM" }
+    if mode == .preview { return "\(audibleStyle.name)  ·  \(displayBPM) BPM  ·  [  ] to change styles" }
     if playing {
       if meters.input >= 0.98 { return "Guitar clipping · Lower the input gain" }
       if countIn {
@@ -205,10 +223,9 @@ struct Display: Equatable {
       exit(1)
     }
     engine = h
-    settings =
-      UserDefaults.standard.data(forKey: "settings-v1").flatMap {
-        try? JSONDecoder().decode(Settings.self, from: $0)
-      } ?? Settings()
+    settings = ["settings-v2", "settings-v1"].lazy.compactMap { key in
+      UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Settings.self, from: $0) }
+    }.first ?? Settings()
     refresh()
     apply()
     let t = Timer(timeInterval: 1 / 30.0, repeats: true) { [weak self] _ in
@@ -320,7 +337,14 @@ struct Display: Equatable {
     if m.input < 0.001 { m.input = 0 }
     if m.output < 0.001 { m.output = 0 }
     m.tempo = Double(s.tempo)
-    m.progress = floor(Double(s.progress) * 16) / 16
+    m.style = Int(s.style)
+    m.fillQueued = s.fillQueued != 0
+    m.section = Int(s.section)
+    m.sectionBars = Int(s.sectionBars)
+    m.sectionQueued = s.sectionQueued != 0
+    m.learned = s.learned != 0
+    let slots = Double(4 * DrumStyle.lookup(m.style).pulses)
+    m.progress = floor(Double(s.progress) * slots) / slots
     m.beat = Int(s.beat)
     m.bar = Int(s.bar)
     m.phase = Int(s.status)

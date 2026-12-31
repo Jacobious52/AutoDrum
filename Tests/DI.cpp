@@ -98,3 +98,29 @@ extern "C" int replayDI(const float *audio, int frames, int rate, const float *s
     return replayDIWithIntensity(audio, frames, rate, settings, events, capacity, output, stats,
                                  defaults.energy);
 }
+
+// Return the section actually heard at each downbeat. The test supplies
+// the reference tempo, with no section boundaries or loudness hints.
+extern "C" int replaySections(const float *audio, int frames, int rate, float bpm, int *bars, int capacity) {
+    auto p = defaults;
+    p.tempoMode = FixedTempo;
+    p.metronome = p.monitor = 0;
+    p.sectionMode = 1;
+    p.style = Rock;
+    p.chorusStyle = British;
+    p.bpm = bpm;
+    Jam jam;
+    jam.reset(rate, nullptr, nullptr);
+    jam.set(p);
+    int n = 0;
+    for (int i = 0; i < frames; ++i) {
+        const auto before = jam.view.bar;
+        float l, r, dl, dr;
+        jam.render(audio[i], l, r, dl, dr);
+        if (jam.view.bar == before) continue;
+        if (n >= capacity || jam.view.style != (jam.view.section == 2 ? British : Rock))
+            return -1;
+        bars[n++] = jam.view.section;
+    }
+    return n;
+}

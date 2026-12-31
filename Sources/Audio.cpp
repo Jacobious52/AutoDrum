@@ -177,7 +177,9 @@ struct Audio final : Observer {
         take.begin(jam.clock());
         int pad;
         while (pads.pop(pad)) {
-            if (pad < 0)
+            if (pad == -2)
+                jam.cueFill();
+            else if (pad == -1)
                 jam.rearm();
             else
                 jam.strike(pad);
@@ -237,6 +239,12 @@ struct Audio final : Observer {
         s.beat = v.beat;
         s.bar = v.bar;
         s.status = v.phase;
+        s.style = v.style;
+        s.fillQueued = v.fillQueued;
+        s.section = v.section;
+        s.sectionBars = v.sectionBars;
+        s.sectionQueued = v.sectionQueued;
+        s.learned = v.learned;
         s.lead = v.lead;
         s.picks = v.picks;
         s.frames = n;
@@ -481,6 +489,7 @@ void adRoute(ADHandle h, int first, int stereo, int mono, int cabinet, int lite)
 }
 void adStrike(ADHandle h, int drum) { audio(h).pads.push(drum); }
 void adRearm(ADHandle h) { audio(h).pads.push(-1); }
+void adFill(ADHandle h) { audio(h).pads.push(-2); }
 int adStart(ADHandle h, int mode, uint32_t src, int ch, uint32_t dst, int pair, int frames) {
     auto &a = audio(h);
     if (a.start(mode, src, ch, dst, pair, frames))

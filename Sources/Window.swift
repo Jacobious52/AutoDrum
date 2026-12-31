@@ -2,6 +2,7 @@ import SwiftUI
 
 struct InputPanel: View {
   @ObservedObject var s: Studio
+  var compact = false
   var monitorHint: String {
     if s.input == nil { return "Select an interface or open Setup." }
     if s.input?.builtIn == true { return "Mic input · Use headphones." }
@@ -14,7 +15,7 @@ struct InputPanel: View {
     let outs = s.outputs
     let ch = s.input?.inputNames ?? []
     let pairs = s.output?.outputNames ?? []
-    VStack(alignment: .leading, spacing: pairs.count > 1 ? 8 : 10) {
+    VStack(alignment: .leading, spacing: compact ? 5 : (pairs.count > 1 ? 8 : 10)) {
       HStack {
         Heading(title: "Guitar", icon: "guitars")
         Spacer()
@@ -112,12 +113,13 @@ struct InputPanel: View {
         .help(
           "Emphasize the attack and body of the kick, snare and toms. Set to 0% for the original samples."
         )
-    }.padding(.horizontal, 20).padding(.vertical, 16).frame(width: 264).background(Color.panel)
+    }.padding(.horizontal, 20).padding(.vertical, compact ? 12 : 16).frame(width: 264).background(Color.panel)
   }
 }
 
 struct DrummerPanel: View {
   @ObservedObject var s: Studio
+  var compact = false
   @LocalState var drag: Double? = nil
   var tempo: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -173,40 +175,38 @@ struct DrummerPanel: View {
     }
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 13) {
-      Heading(title: "Drummer", icon: "waveform")
-      VStack(alignment: .leading, spacing: 8) {
-        Select(name: "Drumming style", value: Studio.styles[s.settings.style], items: Studio.styles)
-        { s.settings.style = $0 }
-        Text(s.styleHint).font(.system(size: 12)).foregroundStyle(Color.muted)
-          .lineLimit(1).minimumScaleFactor(0.88)
-      }
+    VStack(alignment: .leading, spacing: compact ? 9 : 13) {
+      StylePicker(s: s)
       Line()
-      tempo.disabled(s.settings.style == 5).opacity(s.settings.style == 5 ? 0.42 : 1)
+      tempo.disabled(s.settings.kicksOnly).opacity(s.settings.kicksOnly ? 0.42 : 1)
       Line()
       VStack(alignment: .leading, spacing: 8) {
         LabelCaps("Kick pattern")
         Switcher(
-          names: ["Follow", "Smart", "16ths"],
-          index: s.settings.style == 5 ? .constant(0) : $s.settings.pedal
+          names: ["Follow", "Smart", "16ths", "Band"],
+          index: s.settings.kicksOnly ? .constant(0) : $s.settings.pedal
         )
-        .disabled(s.settings.style == 5)
+        .disabled(s.settings.kicksOnly)
         .help(
-          "Follow matches each pick. Smart follows palm mutes and holds a backing groove when notes ring, even on the low strings. 16ths plays a continuous double pedal."
+          "Follow matches every pick. Smart follows chugs in metal and accents the part in other styles. 16ths runs double kick. Band plays the style’s own kick pattern."
         )
         Group {
-          if s.settings.style == 5 || s.settings.pedal == 0 {
+          if s.settings.kicksOnly || s.settings.pedal == 0 {
             Text("One kick per pick")
           } else if s.settings.pedal == 2 {
             Text("Continuous double pedal")
+          } else if s.settings.pedal == 3 {
+            Text("Plays the style’s kick pattern")
           } else if s.playing && !s.countIn && s.meters.tempo > 0 {
             HStack(spacing: 6) {
               Circle().fill(s.meters.lead ? Color.signal : Color.ember).frame(width: 6, height: 6)
-              Text(s.meters.lead ? "Lead · Holding the groove" : "Rhythm · Following chugs")
+              Text(s.meters.lead ? "Lead · Holding the groove" :
+                     s.audibleStyle.followsPart ? "Rhythm · Matching accents" : "Rhythm · Following chugs")
                 .foregroundStyle(s.meters.lead ? Color.signal : Color.paper)
             }
           } else {
-            Text("Follows chugs · Backs off for leads")
+            Text(s.audibleStyle.followsPart ? "Accents the groove with your picks" :
+                 "Follows chugs · Backs off for leads")
           }
         }
         .font(.system(size: 12)).foregroundStyle(Color.muted)
@@ -215,10 +215,10 @@ struct DrummerPanel: View {
       Spacer(minLength: 0)
       Fader(name: "Intensity", value: $s.settings.energy, fixed: 66)
         .help("Controls how hard the kit plays. Higher settings add doubles and extra accents under leads.")
-      Fader(name: "Fills", value: $s.settings.fills, fixed: 44).disabled(s.settings.style == 5)
+      Fader(name: "Fills", value: $s.settings.fills, fixed: 44).disabled(s.settings.kicksOnly)
         .help("Add tom fills at phrase endings. Lower it for shorter, less frequent fills.")
       Fader(name: "Humanize", value: $s.settings.humanize, fixed: 22)
-    }.padding(20).frame(width: 264).background(Color.panel)
+    }.padding(.horizontal, 20).padding(.vertical, compact ? 14 : 20).frame(width: 264).background(Color.panel)
   }
 }
 
@@ -229,8 +229,9 @@ struct Stage: View {
       HStack(spacing: 8) {
         LabelCaps("Forge", .paper)
         Text("/").foregroundStyle(Color(0x61646a))
-        LabelCaps("Acoustic kit")
-        Spacer()
+        LabelCaps("Acoustic kit").lineLimit(1)
+        Spacer(minLength: 4)
+        SectionButton(s: s)
         Button {
           s.showMixer.toggle()
         } label: {
@@ -275,23 +276,7 @@ struct Stage: View {
         }.drawingGroup()
         KitView(studio: s).padding(.horizontal, 8).padding(.vertical, 4)
       }
-      HStack {
-        if s.playing && s.settings.style != 5 {
-          Button {
-            s.rearm()
-          } label: {
-            Label(
-              s.settings.usesClick
-                ? (s.countIn ? "Restart click" : "Back to click") : "Reset downbeat",
-              systemImage: "arrow.counterclockwise")
-          }
-          .buttonStyle(.plain).keyboardShortcut("r", modifiers: []).help(
-            s.settings.usesClick
-              ? "Restart the metronome on beat one (R)" : "Start a new bar with your next pick (R)")
-        } else {
-          Text(s.mode == .preview ? "Previewing the kit" : "Click a drum to play it")
-        }
-      }.font(.system(size: 12, weight: .medium)).foregroundStyle(Color.muted).frame(height: 32)
+      PerformanceControls(s: s)
       BeatBar(studio: s)
     }.background(Color(0x141518))
   }
@@ -333,6 +318,7 @@ struct TopBar: View {
 }
 struct Transport: View {
   @ObservedObject var s: Studio
+  var compact = false
   var body: some View {
     HStack(spacing: 14) {
       Button(action: s.toggle) {
@@ -353,24 +339,27 @@ struct Transport: View {
       Spacer(minLength: 2)
       RecordButtons(s: s, video: s.video)
       SmallButton(icon: "folder", hint: "Open Music/AutoDrum") { s.openFolder() }
-    }.padding(.horizontal, 22).frame(height: 80).background(Color(0x191a1d))
+    }.padding(.horizontal, 22).frame(height: compact ? 68 : 80).background(Color(0x191a1d))
   }
 }
 struct WindowView: View {
   @ObservedObject var studio: Studio
   var body: some View {
-    VStack(spacing: 0) {
-      TopBar(s: studio)
-      Line()
-      HStack(spacing: 0) {
-        InputPanel(s: studio)
-        Rectangle().fill(Color.border).frame(width: 1)
-        Stage(s: studio)
-        Rectangle().fill(Color.border).frame(width: 1)
-        DrummerPanel(s: studio)
-      }
-      Line()
-      Transport(s: studio)
+    GeometryReader { geometry in
+      let compact = geometry.size.height < 740
+      VStack(spacing: 0) {
+        TopBar(s: studio)
+        Line()
+        HStack(spacing: 0) {
+          InputPanel(s: studio, compact: compact)
+          Rectangle().fill(Color.border).frame(width: 1)
+          Stage(s: studio)
+          Rectangle().fill(Color.border).frame(width: 1)
+          DrummerPanel(s: studio, compact: compact)
+        }
+        Line()
+        Transport(s: studio, compact: compact)
+      }.frame(width: geometry.size.width, height: geometry.size.height)
     }.foregroundStyle(Color.paper).background(Color.ink).ignoresSafeArea()
       .preferredColorScheme(.dark).tint(Color.ember)
       .sheet(isPresented: $studio.showPreferences) { AudioOptions(s: studio) }

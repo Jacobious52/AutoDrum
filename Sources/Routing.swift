@@ -95,6 +95,24 @@ struct AmpSettings: Codable, Equatable {
 
 struct Settings: Codable, Equatable {
   var style = 0, pedal = 1, tempoMode = 0, monitor = 0
+  var drumStyle: DrumStyle { DrumStyle.lookup(style) }
+  var kicksOnly: Bool { drumStyle.kicksOnly }
+  private var savedSections: Int?
+  private var savedChorus: Int?
+  static let sectionChoices = [0, 1, 4, 8, 16]
+  var sections: Int {
+    get { savedSections ?? 0 }
+    set { savedSections = Self.sectionChoices.contains(newValue) ? newValue : 0 }
+  }
+  // nil follows the selected verse, -1 keeps the kit and lifts its accents.
+  var autoPair: Bool { savedChorus == nil }
+  mutating func pairAutomatically() { savedChorus = nil }
+  var chorus: Int {
+    get { savedChorus ?? drumStyle.partner?.id ?? -1 }
+    set { savedChorus = (0..<ADStyleCount).contains(newValue) && newValue != ADStyleChugs ? newValue : -1 }
+  }
+  var hasSections: Bool { sections != 0 && !kicksOnly }
+  var chorusStyle: DrumStyle { chorus == -1 ? drumStyle : DrumStyle.lookup(chorus) }
   var bpm = 140.0, threshold = -40.0, energy = 66.0, fills = 44.0, humanize = 22.0
   var guitar = 54.0, drums = 70.0, kick = 100.0, snare = 100.0, cymbals = 100.0, toms = 100.0
   // Existing settings predate Punch. Keep their mix, routing and other preferences.
@@ -195,6 +213,12 @@ struct Settings: Codable, Equatable {
   // Run while stopped. Never arm monitoring automatically, especially
   // when a remembered interface was unplugged or an input vanished.
   mutating func reconcile(_ devices: [Device], preferred: UInt32) {
+    style = drumStyle.id
+    if !(0...3).contains(pedal) { pedal = 1 }
+    if !Self.sectionChoices.contains(sections) { sections = 0 }
+    if chorus != -1 && (!(0..<ADStyleCount).contains(chorus) || chorus == ADStyleChugs) {
+      chorus = -1
+    }
     let inputs = devices.filter { $0.inputs > 0 }
     let outputs = devices.filter { $0.outputs > 0 }
     var source = inputs.first { $0.uid == inputUID }
@@ -229,7 +253,7 @@ struct Settings: Codable, Equatable {
   }
   var halfTime: Bool { tempoMode == 2 }
   var fixed: Bool { tempoMode == 1 }
-  var usesClick: Bool { fixed && metronome && style != 5 }
+  var usesClick: Bool { fixed && metronome && !kicksOnly }
   var referenceBPM: Double { halfTime ? bpm * 0.5 : bpm }
   func params(_ input: Device?) -> ADParams {
     ADParams(
@@ -241,6 +265,7 @@ struct Settings: Codable, Equatable {
       snare: Float(snare / 100), cymbals: Float(cymbals / 100), toms: Float(toms / 100),
       punch: Float(punch / 100), lockTempo: lockTempo ? 1 : 0, metronome: metronome ? 1 : 0,
       clickLevel: Float(clickLevel / 100), clipGuitar: Int32(resolvedSource(input).rawValue),
-      ampDrive: Float(amp.drive), ampGate: Float(amp.gate), ampPresence: Float(amp.presence))
+      ampDrive: Float(amp.drive), ampGate: Float(amp.gate), ampPresence: Float(amp.presence),
+      sectionMode: hasSections ? Int32(sections) : 0, chorusStyle: hasSections ? Int32(chorus) : -1)
   }
 }

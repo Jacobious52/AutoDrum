@@ -1,5 +1,6 @@
 #pragma once
 #include "Bridge.h"
+#include "Sections.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -10,13 +11,20 @@
 namespace ad {
 using std::clamp;
 enum Drum { Kick, Snare, Hat, Open, Ride, Crash, China, High, Mid, Floor, Bell, Count };
-enum Style { Metalcore, Breakdown, Thrash, Blast, Groove, Chugs };
+enum Style {
+    Metalcore = ADStyleMetalcore, Breakdown = ADStyleBreakdown, Thrash = ADStyleThrash,
+    Blast = ADStyleBlast, Groove = ADStyleGroove, Chugs = ADStyleChugs,
+    British = ADStyleBritish, Gallop = ADStyleGallop, ReverseGallop = ADStyleReverse,
+    Rock = ADStyleRock, HardRock = ADStyleHardRock, Punk = ADStylePunk,
+    NewWave = ADStyleNewWave, Funk = ADStyleFunk, Shuffle = ADStyleShuffle, Reggae = ADStyleReggae,
+    StyleCount = ADStyleCount
+};
 enum Phase { Waiting, Learning, Tracking, Fixed, Following, Locked, CountingIn };
 enum TempoMode { AutoTempo, FixedTempo, HalfTime };
-enum Pedal { Follow, Smart, Sixteenths };
+enum Pedal { Follow, Smart, Sixteenths, Band };
 constexpr uint8_t notes[] = {36, 38, 42, 46, 51, 49, 52, 50, 47, 43, 53};
 constexpr ADParams defaults{0, Smart, AutoTempo, 2, 140, -40, .66, .44, .22,
-                            .54, .70, 1, 1, 1, 1, .6, 1, 1, .6, 1, 3, -57, 0};
+                            .54, .70, 1, 1, 1, 1, .6, 1, 1, .6, 1, 3, -57, 0, 0, -1};
 struct Sample {
     std::vector<float> data, punchDelta;
     int length = 0;
@@ -205,11 +213,14 @@ class Jam {
     Click click;
     const Kit *kit = nullptr;
     Observer *observer = nullptr;
-    double sr = 48000, next = 0, period = 0, bpm = 0, demoNext = 0;
+    double sr = 48000, next = 0, period = 0, bpm = 0;
     int64_t now = 0, lastPick = -1000000, lastKick = -1000000, lastSignal = 0;
-    int step = 0, demoStep = 0;
+    int step = 0, firstBar = 0, verseStyle = Metalcore;
+    Sections sections;
+    // A triplet pulse can fall between the clock's straight sixteenths.
+    int triplet = -1;
     bool running = false, preview = false, fillBar = false;
-    bool backingKick = false, lift = false;
+    bool backingKick = false, lift = false, manualFill = false;
     int leadStep = 0, fillIndex = -1;
     std::array<uint8_t, 16> accents{};
     int riffAccent = -1;
@@ -233,26 +244,36 @@ class Jam {
     void hit(int drum, float velocity);
     void play(int drum, float velocity);
     void pick(float velocity);
+    int sectionStyle(bool chorus) const {
+        return chorus && p.chorusStyle >= 0 ? p.chorusStyle : verseStyle;
+    }
+    int kickStyle() const;
     void pickKick(float velocity);
     void listen();
     void leadKick(int i, int bar, float power, bool fill, bool backbeat);
     void smartKick(int i, int bar, float power, bool fill, bool backbeat);
     int cymbal(int i, int bar) const;
     void playFill(int i, float power);
+    void arrangedStep(int i, int bar);
+    void drumStep(int i, int bar);
+    void patternKick(int i, int bar, float power, bool fill);
+    void changeStyle(int style);
     void grid();
     void startClock(double tempo, double origin);
-    void demo();
     void mix(float &l, float &r);
 
   public:
     struct Readout {
-        int phase = Waiting, beat = -1, bar = 0;
-        bool lead = false;
+        int phase = Waiting, beat = -1, bar = 0, style = Metalcore;
+        int section = 0, sectionBars = 0;
+        bool sectionQueued = false, learned = false;
+        bool lead = false, fillQueued = false;
         float bpm = 0, progress = 0;
         uint32_t picks = 0, hits[Count]{};
     } view;
     void reset(double rate, const Kit *samples, Observer *sink, bool demoMode = false);
     void rearm();
+    void cueFill();
     void set(ADParams params);
     void strike(int drum);
     void render(float x, float &left, float &right, float &drumL, float &drumR,

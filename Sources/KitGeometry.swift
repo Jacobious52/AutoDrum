@@ -2,7 +2,6 @@ import Foundation
 
 // Draw the same kit in the main window and the video inset.
 struct KitPart {
-  static let styles = ["Metalcore", "Breakdown", "Thrash", "Blast beat", "Groove", "Kicks only"]
   let id: Int, name: String, asset: String
   let x: CGFloat, y: CGFloat, d: CGFloat
   init(_ id: Int, _ name: String, _ asset: String, _ x: CGFloat, _ y: CGFloat, _ d: CGFloat) {

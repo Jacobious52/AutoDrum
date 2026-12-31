@@ -18,8 +18,9 @@ struct ClipTests {
     block.progress = Float(end.truncatingRemainder(dividingBy: 3.2) / 3.2)
     block.bar = 1 + Int32(end / 3.2)
     block.status = 5
-    block.style = 4
-    block.pedal = 1
+    block.section = end >= 3.2 ? 2 : 1
+    block.style = Int32(block.section == 1 ? ADStyleShuffle : ADStyleBritish)
+    block.pedal = 3
     block.lead = end >= 2 ? 1 : 0
     block.hits.0 = UInt32(end / 0.4)
     block.hits.1 = UInt32((end + 0.4) / 0.8)
@@ -68,6 +69,20 @@ struct ClipTests {
   }
 
   static func clocksAndMix() throws {
+    // Record a bar change even if it falls inside the display throttle
+    // interval and no new drum hit has been delivered.
+    var stage = StageHistory()
+    var state = ADClipBlock()
+    state.section = 1
+    state.style = Int32(ADStyleShuffle)
+    stage.add(&state, at: start)
+    state.section = 2
+    stage.add(&state, at: start + 0.002)
+    state.style = Int32(ADStyleBritish)
+    stage.add(&state, at: start + 0.004)
+    precondition(stage.at(start + 0.001).section == 1)
+    precondition(stage.at(start + 0.003).section == 2 && stage.at(start + 0.003).style == ADStyleShuffle)
+    precondition(stage.at(start + 0.005).style == ADStyleBritish)
     var clock = ClipClock(rate: Double(rate))
     var block = ADClipBlock()
     // Fifteen minutes of 90 ppm device drift plus callback jitter.

@@ -127,13 +127,13 @@ PATTERNS = {
 }
 
 
-def riff(split, pattern, tempo, peak, seed):
+def riff(split, pattern, tempo, peak, seed, *, steps=None):
     """Schedule real dry attacks. Muting is an amplitude envelope, not a
     recording of a hand palm-muting these riffs. No tempo metadata enters Jam."""
     rng = np.random.default_rng(seed + (0 if split == 'val' else 9571))
     takes = (1, 3) if split == 'val' else (2, 4)
     low = LOW[split]
-    positions = np.array(PATTERNS[pattern])
+    positions = np.array(PATTERNS[pattern] if steps is None else steps)
     tick = 7.5 / tempo
     timing = positions * tick + rng.normal(0, .0045, len(positions))
     # Count-in of four quarter notes for Fixed tests.

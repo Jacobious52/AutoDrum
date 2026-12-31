@@ -158,20 +158,24 @@ struct HelpView: View {
           : "Select your interface and the input you plugged into. Choose the output feeding your headphones or speakers. Already hear your guitar? Leave monitor Off. Plugged straight in? Turn off direct monitoring and choose NAM."
       )
       row(
-        "2   Check the level",
-        "Start with the volume low. Try Preview, then adjust Drum level and Punch. If quiet strokes are missed, move Threshold left. If noise fires kicks, move it right."
+        "2   Try a style",
+        "Start at low volume. Click the style under Drummer, then Preview. Use [ and ] to compare. Smart follows chugs. Band plays the written kicks. Adjust Threshold left for soft picks or right for noise."
       )
       row(
         "3   Lock in a groove   ·   Space",
-        "Try Half-time and Smart. Start Jam and play four to eight steady chugs. Lock tempo keeps time through rests. Let low notes ring for Lead, then palm mute to bring the kicks back. Press R to learn a new riff or Space to stop."
+        "Try Half-time and Smart. Start Jam and play four to eight steady chugs. Lock tempo keeps time through rests. Press R to start over or Space to stop."
       )
       row(
         "4   Play to a click",
-        "Select Fixed, set BPM or tap T, then Start Jam. Come in on any beat. The kit replaces the click on your first pick and keeps time. Press R to restart the metronome. Set its level in Mixer."
+        "Select Fixed, set BPM or tap T, then Start Jam. Your first pick replaces the click with drums. Press R to restart the click."
       )
       row(
-        "5   Record audio or video",
-        "Record saves the guitar input, drums and MIDI. For an MP4 of the app, click Video, choose MP4 guitar, a camera and optional voice. Click Start preview, then Record video. Press ⇧⌘M to mute voice and ⌘R to finish. Find takes in Music/AutoDrum."
+        "5   Switch sections hands-free",
+        "Choose Auto sections → Listen. Play a steady verse, open up for the chorus, then return to the riff. Or alternate every 4, 8 or 16 bars. Press F to cue a fill."
+      )
+      row(
+        "6   Record audio or video",
+        "Record saves guitar, drums and MIDI. Video combines the app, camera, drums, guitar and optional voice. Start preview, then Record video. Press ⇧⌘M to mute voice and ⌘R to finish. Find takes in Music/AutoDrum."
       )
       HStack {
         Text("Forge uses CC0 hits from Big Rusty Drums by Karoryfer Samples.").font(.caption)

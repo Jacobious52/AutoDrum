@@ -85,11 +85,14 @@ import Foundation
     s.monitor = 3
     // A previous installation has none of the new optional preferences.
     var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as! [String: Any]
-    for key in ["savedAmp", "savedSource", "returnFirst", "returnStereo"] { old.removeValue(forKey: key) }
+    for key in ["savedAmp", "savedSource", "returnFirst", "returnStereo", "savedChorus", "savedSections"] {
+      old.removeValue(forKey: key)
+    }
     var legacy = try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: old))
     legacy.reconcile(all, preferred: 3)
     precondition(legacy.drums == 384 && legacy.bpm == 136 && legacy.monitor == 3)
     precondition(legacy.params(nano).clipGuitar == 3 && legacy.amp == AmpSettings())
+    precondition(legacy.autoPair && !legacy.hasSections && legacy.params(nano).chorusStyle == -1)
     legacy.reconcile([usb, monitor], preferred: 3)
     precondition(legacy.inputUID == usb.uid && legacy.outputUID == usb.uid && legacy.monitor == 0)
     precondition(legacy.params(usb).clipGuitar == 1 && legacy.fxBus(usb) == nil)
@@ -102,5 +105,38 @@ import Foundation
     legacy.reconcile([monitor, mic, usb], preferred: 3)
     precondition(legacy.outputUID == monitor.uid)
     print("Routing passed for mono, stereo, separate FX, split I/O, hot-plug, built-in mic, Nano and legacy settings.")
+
+    precondition(DrumStyle.ordered.map(\.id).sorted() == Array(0..<ADStyleCount))
+    precondition(DrumStyle.lookup(-1).id == ADStyleMetalcore)
+    for style in DrumStyle.ordered {
+      precondition(DrumStyle.lookup(style.id) == style && style.neighbor(1).neighbor(-1) == style)
+      precondition(!style.neighbor(1, keepClock: true).kicksOnly)
+      precondition(!style.neighbor(-1, keepClock: true).kicksOnly)
+      precondition(style.pulses == (style.id == ADStyleShuffle ? 3 : 4))
+      precondition(style.partner?.kicksOnly != true)
+      s.style = style.id
+      s.pedal = 3
+      for mode in Settings.sectionChoices {
+        s.sections = mode
+        let copy = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
+        let params = copy.params(nano)
+        precondition(copy == s && copy.autoPair && params.pedal == 3)
+        precondition(params.sectionMode == (style.kicksOnly ? 0 : Int32(mode)))
+        precondition(params.chorusStyle == (mode == 0 ? -1 : Int32(style.partner?.id ?? -1)))
+      }
+    }
+    s.style = ADStyleBritish
+    precondition(s.chorusStyle.id == ADStyleGallop)
+    s.chorus = ADStyleReverse
+    s.style = ADStyleRock
+    let saved = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
+    precondition(!saved.autoPair && saved.chorusStyle.id == ADStyleReverse)
+    s.chorus = ADStyleChugs
+    precondition(s.chorus == -1 && s.chorusStyle == s.drumStyle)
+    s.pairAutomatically()
+    precondition(s.chorus == ADStyleHardRock)
+    s.sections = 3
+    precondition(!s.hasSections)
+    print("Style IDs, live navigation, automatic pairings, fixed chorus and section settings passed.")
   }
 }

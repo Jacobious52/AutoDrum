@@ -60,8 +60,10 @@ class ClipTap {
         block.hostEnd = hostEnd;
         block.first = total;
         total += block.count;
-        block.style = params.style;
-        block.pedal = params.pedal;
+        // A style change may be waiting for the next bar. Capture what was heard.
+        block.style = state.style;
+        block.section = state.section;
+        block.pedal = state.style == Chugs ? Follow : params.pedal;
         block.bar = state.bar;
         block.lead = state.lead;
         block.status = state.phase;

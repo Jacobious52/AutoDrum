@@ -46,7 +46,15 @@ riffs: .build/Jam.o
 	clang++ $(FLAGS) Tests/Riffs.cpp .build/Jam.o -o .build/riffs
 	.build/riffs
 
-check: test io riffs mix pulse groove smart clip-tap routes amp-test
+check: test io riffs mix pulse groove smart styles clip-tap routes amp-test
+
+.PHONY: styles
+styles: .build/Jam.o
+	clang++ $(FLAGS) Tests/Styles.cpp .build/Jam.o -o .build/styles-test
+	.build/styles-test
+
+.build/listen: Tests/Listen.cpp .build/Jam.o
+	clang++ $(FLAGS) $^ -o $@
 
 smart: .build/Jam.o
 	clang++ $(FLAGS) Tests/Smart.cpp .build/Jam.o -o .build/smart-test
@@ -73,7 +81,7 @@ mix: .build/Jam.o
 
 # Optional real-guitar tests. fetch-di downloads additional test fixtures.
 DI_PYTHON ?= .build/di/env/bin/python
-.PHONY: fetch-di check-di check-smart
+.PHONY: fetch-di check-di check-smart check-sections
 fetch-di:
 	python3 Tools/fetch_di.py
 
@@ -87,6 +95,9 @@ check-di: .build/di/engine.dylib
 check-smart: .build/di/engine.dylib
 	$(DI_PYTHON) Tools/check_smart.py $(DI_ARGS)
 
+check-sections: .build/di/engine.dylib
+	$(DI_PYTHON) Tools/check_sections.py $(DI_ARGS)
+
 .PHONY: check-low clip-tap
 check-low: .build/di/engine.dylib
 	$(DI_PYTHON) Tools/check_low.py $(DI_ARGS)
@@ -95,7 +106,7 @@ clip-tap: .build/Jam.o
 	clang++ $(FLAGS) Tests/ClipTap.cpp .build/Jam.o -o .build/clip-tap
 	.build/clip-tap
 
-CLIP_SOURCES = Sources/ClipAudio.swift Sources/ClipCanvas.swift Sources/ClipWriter.swift Sources/KitGeometry.swift
+CLIP_SOURCES = Sources/ClipAudio.swift Sources/ClipCanvas.swift Sources/ClipWriter.swift Sources/KitGeometry.swift Sources/DrumStyle.swift
 .build/clip-test: Tests/Clip.swift $(CLIP_SOURCES) Sources/Bridge.h
 	mkdir -p .build/modules
 	swiftc -O -module-cache-path .build/modules -target $(ARCH)-apple-macosx14.0 -import-objc-header Sources/Bridge.h $(CLIP_SOURCES) Tests/Clip.swift -o $@
@@ -110,9 +121,9 @@ check-clip: .build/clip-test
 routes: .build/routes
 	.build/routes
 
-.build/routes: Tests/Routes.swift Sources/Routing.swift Sources/Bridge.h
+.build/routes: Tests/Routes.swift Sources/Routing.swift Sources/DrumStyle.swift Sources/Bridge.h
 	mkdir -p .build/modules
-	swiftc -O -module-cache-path .build/modules -target $(ARCH)-apple-macosx14.0 -import-objc-header Sources/Bridge.h Sources/Routing.swift Tests/Routes.swift -o $@
+	swiftc -O -module-cache-path .build/modules -target $(ARCH)-apple-macosx14.0 -import-objc-header Sources/Bridge.h Sources/Routing.swift Sources/DrumStyle.swift Tests/Routes.swift -o $@
 
 .PHONY: amp-test check-clip-rates package
 amp-test: .build/amp-test

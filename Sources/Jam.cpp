@@ -1,6 +1,11 @@
 #include "Jam.hpp"
+#include "Patterns.hpp"
 #include <fstream>
 #include <cstring>
+
+uint16_t adKickPattern(int style) {
+    return style >= 0 && style < ad::StyleCount ? ad::patterns::parts[style].bars[0] : 0;
+}
 
 namespace ad {
 // Prepare a parallel attack layer once at the kit's native sample rate.
@@ -865,8 +870,15 @@ void Jam::reset(double rate, const Kit *samples, Observer *sink, bool demoMode) 
 }
 void Jam::rearm() {
     running = false;
+    sections = {};
+    view.section = view.sectionBars = 0;
+    view.sectionQueued = view.learned = false;
+    changeStyle(verseStyle);
     click.release();
     step = 0;
+    triplet = -1;
+    firstBar = 0;
+    manualFill = view.fillQueued = false;
     tracker = {};
     phrase = {};
     view.lead = false;
@@ -889,8 +901,28 @@ void Jam::rearm() {
         if (v.s)
             v.tail = .9994f;
 }
+void Jam::changeStyle(int style) {
+    p.style = view.style = style;
+    firstBar = running && view.phase != CountingIn ? step / 16 : 0;
+    fillIndex = -1;
+    fillBar = lift = false;
+    triplet = -1;
+    riffAccent = -1;
+    accents = {};
+}
+void Jam::cueFill() {
+    if (running && view.phase != CountingIn && p.style != Chugs)
+        view.fillQueued = !view.fillQueued;
+}
 void Jam::set(ADParams params) {
-    params.style = clamp(params.style, int(Metalcore), int(Chugs));
+    if (params.style < 0 || params.style >= StyleCount)
+        params.style = Metalcore;
+    params.pedal = clamp(params.pedal, int(Follow), int(Band));
+    if (params.chorusStyle < 0 || params.chorusStyle >= StyleCount || params.chorusStyle == Chugs)
+        params.chorusStyle = -1;
+    if (params.style == Chugs || (params.sectionMode != 1 && params.sectionMode != 4 &&
+                                  params.sectionMode != 8 && params.sectionMode != 16))
+        params.sectionMode = 0;
     params.drums = clamp(params.drums, 0.f, 4.f);
     params.punch = clamp(params.punch, 0.f, 1.f);
     params.clickLevel = clamp(params.clickLevel, 0.f, 1.f);
@@ -903,8 +935,13 @@ void Jam::set(ADParams params) {
     bool lockChanged = params.lockTempo != p.lockTempo;
     if (params.threshold != p.threshold)
         gate = std::pow(10.f, params.threshold / 20);
-    if (p.style != params.style && (params.style == Chugs || p.style == Chugs))
+    // Quantize live changes on the audio clock. The UI may re-send the
+    // desired style when moving a fader, or select the current one to cancel.
+    if (verseStyle != params.style && (preview || params.style == Chugs || verseStyle == Chugs))
         rearm();
+    verseStyle = params.style;
+    if (p.style != verseStyle && (!running || view.phase == CountingIn))
+        changeStyle(verseStyle);
     if (p.tempoMode != params.tempoMode && !preview && params.tempoMode != FixedTempo &&
         p.style != Chugs)
         rearm();
@@ -915,6 +952,7 @@ void Jam::set(ADParams params) {
         accents = {};
         riffAccent = -1;
     }
+    params.style = p.style;
     p = params;
     if (view.phase == CountingIn && !useClick())
         rearm();
@@ -944,6 +982,8 @@ void Jam::hit(int drum, float velocity) {
             return;
         lastKick = now;
     }
+    if (sections.chorus && velocity > .5f)
+        velocity *= drum == Kick ? 1.04f : 1.085f;
     velocity = clamp(velocity + (random() - .5f) * p.humanize * .19f, .16f, 1.f);
     // No jitter on reactive kicks or the first downbeat.
     if (drum != Kick && step > 0 && p.humanize > .01f) {
@@ -992,7 +1032,25 @@ void Jam::play(int drum, float velocity) {
                 slot = &v;
                 break;
             }
-    *slot = {&s, drum, gain, 1, 0, 44100. / sr * (1 + (random() - .5) * .017 * p.humanize)};
+    double tune = 1, decay = 0;
+    const bool shell = drum == Snare || (drum >= High && drum <= Floor);
+    if (p.style == HardRock && shell) tune = .92;
+    if (p.style == Punk && drum == Snare) tune = 1.08;
+    if (p.style == NewWave && shell) {
+        tune = drum == Snare ? .94 : .86;
+        decay = .105;
+    }
+    if (p.style == Reggae || p.style == Funk) {
+        if (drum == Snare) {
+            tune = p.style == Funk ? 1.09 : 1.19;
+            decay = p.style == Funk ? .13 : .067;
+        } else if (drum == Kick) {
+            tune = p.style == Funk ? 1.07 : .93;
+            decay = .15;
+        }
+    }
+    const float tail = decay > 0 ? float(std::exp(-1 / (sr * decay))) : 1;
+    *slot = {&s, drum, gain, tail, 0, tune * 44100. / sr * (1 + (random() - .5) * .017 * p.humanize)};
 }
 void Jam::startClock(double tempo, double origin) {
     bpm = tempo;
@@ -1033,7 +1091,8 @@ void Jam::pick(float velocity) {
         click.release();
         view.phase = Fixed;
     }
-    if (p.pedal != Sixteenths || !running || entering || p.style == Chugs)
+    if (p.style == Chugs || p.pedal == Follow || p.pedal == Smart ||
+        (p.pedal == Sixteenths && (!running || entering)))
         pickKick(velocity);
     if (p.style == Chugs) {
         view.phase = Following;
@@ -1084,8 +1143,19 @@ void Jam::pick(float velocity) {
         view.bpm = bpm;
     }
 }
+int Jam::kickStyle() const {
+    // Picks are processed before grid() and can lead the downbeat slightly.
+    // Honor rests on the incoming beat without moving the clock or the UI.
+    if (running && step % 16 == 0 && next - now <= .5 * period)
+        return sectionStyle(sections.nextChorus(p.sectionMode));
+    return p.style;
+}
+
 void Jam::pickKick(float velocity) {
     float power = .52f + .22f * p.energy + .26f * velocity;
+    // Leave room on beat one of a one-drop. The kit enters with hats.
+    if (p.style == Reggae && p.pedal == Smart && !running)
+        return;
     if (p.pedal == Smart && p.style != Chugs && running) {
         // If the player landed just behind a supporting kick, treat those
         // two attacks as one. Never delay a pick to quantize it.
@@ -1093,9 +1163,26 @@ void Jam::pickKick(float velocity) {
             return;
         const double where = step - (next - lastPick) / period;
         const int pos = (int(std::round(where)) + 16) % 16;
+        // In the pocket styles the kick locks to the part. A pick landing
+        // near an intended hit supplies its timing, not an extra footfall
+        // on every strum. Metal keeps the immediate palm-mute response.
+        const int style = kickStyle();
+        if (style >= Rock) {
+            const double scale = style == Shuffle ? .75 : 1.;
+            const double pulse = where * scale;
+            const int length = style == Shuffle ? 12 : 16;
+            const int nearest = std::max(0, int(std::round(pulse)));
+            const int bar = style == p.style ? std::max(0, nearest / length - firstBar) : 0;
+            // Cap the window in real time too. In a slow shuffle 28% of
+            // a pulse can exceed the guard against duplicate strokes.
+            const double window = std::min(.28, .049 * sr * scale / period);
+            if (std::abs(pulse - nearest) > window ||
+                !patterns::foot(style, nearest % length, bar, false))
+                return;
+        }
         if (!phrase.lead && std::abs(where - std::round(where)) < .28)
             accents[pos] = std::min(7, accents[pos] + 3);
-        const bool anchor = pos == 0 || (pos == 8 && p.style != Breakdown);
+        const bool anchor = pos == 0 || (pos == 8 && style != Breakdown);
         const bool rapid = lastInterval < .18 || lastInterval * sr < 1.42 * period;
         if (anchor)
             power += .075f;
@@ -1151,7 +1238,7 @@ void Jam::leadKick(int i, int bar, float power, bool fill, bool backbeat) {
         {2, 10, 6, 14, 2,  6, 2, 10}, // Blast
         {7, 10, 3, 14, 6, 11, 7,  2}, // Groove
     };
-    const int turn = (bar - leadStep / 16) % 8;
+    const int turn = (bar + firstBar - leadStep / 16) % 8;
     const bool fast = p.style == Thrash || p.style == Blast;
     const bool anchor = fast ? i % 4 == 0 : i == 0 || i == (p.style == Breakdown ? 10 : 8);
     const int accent = riffAccent >= 0 && !(turn & 1) ? riffAccent : answer[p.style][turn];
@@ -1270,8 +1357,8 @@ void Jam::playFill(int i, float power) {
 }
 
 void Jam::grid() {
-    int i = step % 16, bar = step / 16;
-    view.bar = bar + 1;
+    const int i = step % 16;
+    view.bar = step / 16 + 1;
     view.beat = i / 4;
     if (view.phase == CountingIn) {
         if (i % 4 == 0)
@@ -1281,15 +1368,158 @@ void Jam::grid() {
         return;
     }
     if (i == 0) {
-        for (auto &accent : accents)
-            if (accent)
-                --accent;
-        fillBar = (bar % 2 == 1 && random() < p.fills * (bar % 4 == 3 ? 1.5f : .55f));
-        if (fillBar)
-            fillIndex = (fillIndex + 1) % 4;
+        const bool changedSection = sections.downbeat(p.sectionMode, preview);
+        const int wanted = sectionStyle(sections.chorus);
+        if (p.style != wanted || changedSection)
+            changeStyle(wanted);
+        if (changedSection)
+            lift = true;
+        view.section = !sections.mode ? 0 : sections.chorus ? 2 : 1;
+        view.sectionBars = sections.bars;
+        view.sectionQueued = false;
+        view.learned = sections.learned != 0;
     }
-    const bool fill = fillBar && p.fills > 0 && i >= 12 &&
-                      (i >= 14 || p.fills > (phrase.lead ? .85f : .62f));
+    if (i == 12 && sections.mode) {
+        sections.decide(gate, phrase.lead);
+        view.sectionQueued = sections.queued;
+        view.learned = sections.learned != 0;
+    } else if (i % 4 == 0 && sections.mode == 1) {
+        sections.collecting = i / 4;
+    }
+    const int bar = step / 16 - firstBar;
+    if (p.style == Chugs) {
+        // Only Preview runs a clock for Kicks only.
+        if (patterns::foot(Chugs, i, bar, false)) {
+            ++view.picks;
+            hit(Kick, .62f + p.energy * .34f);
+        }
+    } else {
+        if (i == 0) {
+            for (auto &accent : accents)
+                if (accent)
+                    --accent;
+            if (manualFill) lift = true;
+            manualFill = false;
+            fillBar = (bar % 2 == 1 && random() < p.fills * (bar % 4 == 3 ? 1.5f : .55f));
+            if (fillBar)
+                fillIndex = (fillIndex + 1) % 4;
+        }
+        if (i == 12 && sections.queued && p.fills > 0 && !fillBar) {
+            fillBar = true;
+            fillIndex = (fillIndex + 1) % 4;
+        }
+        if (i == 12 && view.fillQueued) {
+            view.fillQueued = false;
+            manualFill = true;
+            if (!fillBar)
+                fillIndex = (fillIndex + 1) % 4;
+        }
+        if (p.style == Shuffle) {
+            // Schedule the two inner triplet pulses at 4/3 and 8/3
+            // sixteenths. The detector, click and 16ths override keep
+            // their straight clock and therefore the same bar length.
+            const int sub = i % 4;
+            if (sub == 0)
+                arrangedStep(3 * (i / 4), bar);
+            else if (sub < 3)
+                triplet = 3 * (i / 4) + sub;
+        } else if (p.style >= British) {
+            arrangedStep(i, bar);
+        } else {
+            drumStep(i, bar);
+        }
+        if (p.pedal == Sixteenths) {
+            const float power = clamp(.46f + .39f * p.energy + .13f * strength + .09f * density, 0.f, 1.f);
+            hit(Kick, power * (i % 2 == 0 ? 1.f : .89f));
+        }
+    }
+    ++step;
+    next += period;
+}
+
+// Authored foot parts also drive Preview so its phrasing matches a live
+// jam. Follow always leaves kick timing to the guitar outside Preview.
+void Jam::patternKick(int i, int bar, float power, bool fill) {
+    if (p.pedal == Sixteenths || (!preview && p.pedal == Follow))
+        return;
+    const bool smart = !preview && p.pedal == Smart;
+    const bool solo = smart && phrase.lead;
+    const int divisions = p.style == Shuffle ? 3 : 4;
+    const int sub = i % divisions;
+    if (!patterns::foot(p.style, i, bar, solo) || (fill && sub != 0))
+        return;
+    if (smart) {
+        // Preserve a real stroke arriving just before an arranged one.
+        if (now - lastKick < clamp(.55 * period, .05 * sr, .085 * sr))
+            return;
+        if (!solo && p.style < Rock) {
+            // Respond to spaced attacks, but never put a grid kick just
+            // ahead of the next pick in a stream of fast palm mutes.
+            double since = (now - lastPick) / period;
+            if (since < .70 || (lastInterval * sr < 1.4 * period && since < 1.5))
+                return;
+        }
+    }
+    if (preview) ++view.picks;
+    const float weight = sub == 0 ? 1.f : sub == 2 ? .91f : .83f;
+    hit(Kick, power * weight * (solo ? .91f : 1.f));
+    backingKick = smart;
+}
+
+void Jam::arrangedStep(int i, int bar) {
+    const int division = p.style == Shuffle ? 3 : 4;
+    const int beat = i / division, sub = i % division;
+    const bool fill = beat == 3 && (manualFill || (fillBar && p.fills > 0 &&
+        (sub >= division - 2 || p.fills > (phrase.lead ? .85f : .62f))));
+    const float power = clamp(.53f + .39f * p.energy + .10f * strength + .045f * density, 0.f, 1.f);
+    auto hand = patterns::hands(p.style, i, bar, phrase.lead, p.energy);
+    if (sections.chorus && !phrase.lead) {
+        if (hand.cymbal == Hat && sub == 0)
+            hand.cymbal = p.style == Funk || p.style == Reggae ? Ride : Open;
+        if (hand.cymbal == Ride && sub == 0 && beat % 2 == 0)
+            hand.cymbal = Bell;
+        if (sub == 0 && beat == 0 && bar % 2 == 0 && p.style != Reggae)
+            hand.cymbal = Crash;
+    }
+    if (hand.snare) {
+        hit(Snare, power * (p.style == Reggae ? .86f : 1.f));
+    } else if (fill) {
+        // The fill answers the last backbeat. Vary the sticking to match
+        // the genre rather than dropping the same tom run into every bar.
+        if (p.style == Shuffle)
+            hit(sub == 1 ? (fillIndex % 2 ? High : Mid) : Floor, power * (sub == 1 ? .83f : .99f));
+        else if (p.style == NewWave || p.style == Reggae) {
+            constexpr int line[] = {High, Mid, Floor, Mid};
+            if (sub != 1 || manualFill || p.fills > .7f)
+                hit(line[(sub + fillIndex) % 4], power * (sub == 1 ? .72f : .91f));
+        } else if (p.style == HardRock)
+            hit(sub == 2 ? Mid : Floor, power * (sub == 1 ? .78f : 1.f));
+        else if (p.style == Funk || p.style == Punk)
+            hit(sub == 3 ? Floor : Snare, power * (sub == 1 ? .5f : .86f));
+        else
+            playFill(i, power);
+    } else if (hand.ghost) {
+        hit(Snare, .30f + .10f * p.energy);
+    } else if (hand.tom >= 0) {
+        hit(hand.tom, power * .79f);
+    }
+
+    if (!fill) {
+        const bool crash = (lift && sub == 0) || (i == 0 && bar % 4 == 0 && !phrase.lead &&
+            p.style != NewWave && p.style != Funk && p.style != Shuffle && p.style != Reggae);
+        if (crash) {
+            hit(Crash, power * .97f);
+            lift = false;
+        } else if (hand.cymbal >= 0) {
+            hit(hand.cymbal, power * hand.accent * (phrase.lead ? .88f : 1.f));
+        }
+    }
+    patternKick(i, bar, power, fill);
+}
+
+void Jam::drumStep(int i, int bar) {
+    const bool fill = i >= 12 && (manualFill || (fillBar && p.fills > 0 &&
+                      (i >= 14 || p.fills > (phrase.lead ? .85f : .62f))));
     float power = clamp(.46f + .39f * p.energy + .13f * strength + .09f * density, 0.f, 1.f);
     bool quarter = i % 4 == 0, eighth = i % 2 == 0;
     bool backbeat = i == 4 || i == 12;
@@ -1308,30 +1538,22 @@ void Jam::grid() {
              (i == 7 || i == 15) && random() < .72 * p.energy)
         hit(Snare, .41f);
     if (eighth && !fill) {
-        const int cym = cymbal(i, bar);
+        int cym = cymbal(i, bar);
+        if (sections.chorus && !phrase.lead) {
+            if (cym == Hat) cym = quarter ? Open : Ride;
+            if (quarter && cym == Ride) cym = Bell;
+            if (i == 0) cym = Crash;
+        }
         if (cym >= 0) {
             const float weight = cym == Crash || cym == China ? .98f : quarter ? .92f : .72f;
             hit(cym, power * weight * (phrase.lead ? .88f : 1.f));
         }
         lift = false;
     }
-    if (p.pedal == Sixteenths)
-        hit(Kick, power * (eighth ? 1.f : .89f));
+    if (preview || p.pedal == Band)
+        patternKick(i, bar, power, fill);
     else if (p.pedal == Smart)
         smartKick(i, bar, power, fill, backbeat);
-    ++step;
-    next += period;
-}
-void Jam::demo() {
-    static constexpr uint16_t accents[] = {0b0010010100101101, 0b1011010100101101, 0b0100101101001011,
-                                           0b0000100101101101, 0b0011001100110011, 0b1011001100110011,
-                                           0b1001010110010101, 0b0000001101001101};
-    int i = demoStep % 16, bar = demoStep / 16;
-    if ((accents[bar % 8] >> i) & 1)
-        pick(i % 4 == 0 ? .98f : .78f);
-    lastSignal = now;
-    ++demoStep;
-    demoNext += sr * 15 / (p.bpm * tempoScale());
 }
 void Jam::mix(float &l, float &r) {
     l = r = 0;
@@ -1385,9 +1607,10 @@ void Jam::drumBus(float &l, float &r) {
 
 void Jam::render(float x, float &left, float &right, float &drumL, float &drumR,
                  float wetL, float wetR, float modeled) {
+    const uint32_t before = view.picks;
     if (preview) {
-        if (now >= demoNext)
-            demo();
+        if (!running)
+            startClock(p.bpm * tempoScale(), now);
     } else {
         if (!running && useClick()) {
             startClock(p.bpm, now);
@@ -1398,7 +1621,7 @@ void Jam::render(float x, float &left, float &right, float &drumL, float &drumR,
             pick(velocity);
         if (p.pedal == Smart && p.style != Chugs && detector.newTone())
             phrase.measure(detector.tone(), (now - lastPick) / sr);
-        if (phrase.lead && detector.newTone() && phrase.bassAttack(detector.tone(), gate) &&
+        if (phrase.lead && detector.newTone() && kickStyle() < Rock && phrase.bassAttack(detector.tone(), gate) &&
             now - lastKick >= .064 * sr) {
             hit(Kick, .72f + .27f * p.energy);
             backingKick = false;
@@ -1414,8 +1637,20 @@ void Jam::render(float x, float &left, float &right, float &drumL, float &drumR,
             rearm();
     }
     if (running) {
+        // Express the pulse relative to the next sixteenth so a tempo
+        // edit or clock correction also moves the pending swung stroke.
+        if (triplet >= 0 && now >= next - period * (3 - triplet % 3) / 3) {
+            arrangedStep(triplet, (step - 1) / 16 - firstBar);
+            triplet = -1;
+        }
         if (now >= next)
             grid();
+        if (sections.mode == 1 && before != view.picks)
+            sections.attack(int(std::round(step - (next - now) / period)) & 15);
+        if (sections.collecting >= 0) {
+            const auto tone = detector.newTone() ? detector.tone() : Tone{};
+            sections.observe(x, tone.low, tone.power);
+        }
         view.progress = float(std::fmod(step - (next - now) / period + 16, 16) / 16.);
     }
     for (auto &q : pending)

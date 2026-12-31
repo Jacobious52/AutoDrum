@@ -229,8 +229,10 @@ import SwiftUI
     let now = ProcessInfo.processInfo.systemUptime
     if now < nextStage { return }
     nextStage = now + 0.05
-    var stage = ClipStage(time: now, tempo: meters.tempo, progress: meters.progress, style: settings.style,
-                          pedal: settings.pedal, bar: meters.bar, status: meters.phase, lead: meters.lead)
+    var stage = ClipStage(time: now, tempo: meters.tempo, progress: meters.progress, style: meters.style,
+                          pedal: meters.style == ADStyleChugs ? 0 : settings.pedal, bar: meters.bar,
+                          status: meters.phase, lead: meters.lead)
+    stage.section = meters.section
     stage.strikes = meters.flashes.map { now - (1 - $0) * 0.15 }
     pipeline?.previewState(stage)
   }

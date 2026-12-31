@@ -98,7 +98,7 @@ int main() {
         }
     }
     assert(preview(kit, 0, 1, Metalcore, 48000) == 0);
-    for (int i = 0; i <= Chugs; ++i) {
+    for (int i = 0; i < StyleCount; ++i) {
         double base = preview(kit, 1, 0, i, 48000);
         double louder = preview(kit, 2, .6, i, 48000);
         double maximum = preview(kit, 4, .6, i, 48000);

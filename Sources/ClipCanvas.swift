@@ -8,6 +8,7 @@ import ImageIO
 struct ClipStage {
   var time = 0.0, tempo = 0.0, progress = 0.0
   var style = 0, pedal = 1, bar = 0, status = 0
+  var section = 0
   var lead = false
   var strikes = [Double](repeating: -.infinity, count: 11)
 
@@ -35,11 +36,13 @@ struct StageHistory {
         change = true
       }
     }
-    if !change && !frames.isEmpty && end - state.time < 1.0 / 120 { return }
+    if !change && !frames.isEmpty && end - state.time < 1.0 / 120
+        && state.section == block.section && state.style == block.style { return }
     state.time = end
     state.tempo = Double(block.tempo)
     state.progress = Double(block.progress)
     state.style = Int(block.style)
+    state.section = Int(block.section)
     state.pedal = Int(block.pedal)
     state.lead = block.lead != 0
     state.bar = Int(block.bar)
@@ -103,15 +106,16 @@ final class ClipCanvas {
     }
     let title = label("Auto", 25, 444, 30, paper, bold: true)
     label("Drum", 25 + title, 444, 30, ember, bold: true)
-    let styles = KitPart.styles
-    let style = styles.indices.contains(state.style) ? styles[state.style] : "AutoDrum"
-    let phrase = state.lead ? "Lead" : state.pedal == 1 ? "Smart" : state.pedal == 0 ? "Follow" : "16ths"
-    label(style + "  /  " + phrase, 26, 415, 22, state.lead ? mint : grey)
+    let style = DrumStyle.lookup(state.style)
+    let phrase = state.lead ? "Lead" : state.pedal == 1 ? "Smart" : state.pedal == 0 ? "Follow"
+      : state.pedal == 3 ? "Band" : "16ths"
+    label(style.name + "  /  " + phrase, 26, 415, 22, state.lead ? mint : grey)
     if state.tempo > 0 {
       label(String(format: "%.0f", state.tempo), 398, 443, 34, paper, bold: true, right: true)
       label("BPM", 455, 444, 20, grey, bold: true, right: true)
     }
-    let status = state.status == 6 ? "Count-in" : state.bar > 0 ? "Bar \(state.bar)" :
+    let status = state.status == 6 ? "Count-in" : state.section == 2 ? "Chorus" :
+      state.section == 1 ? "Verse" : state.bar > 0 ? "Bar \(state.bar)" :
       state.status == 1 ? "Listening" : state.status == 4 ? "Follow" : "Ready"
     label(status, 455, 415, 22, grey, right: true)
     g.saveGState()
@@ -142,13 +146,15 @@ final class ClipCanvas {
       }
     }
     g.restoreGState()
-    let step = state.bar > 0 ? Int(state.progress * 16) : -1
-    for i in 0..<16 {
-      let x = CGFloat(26 + i * 26 + (i / 4) * 6)
-      let height: CGFloat = i % 4 == 0 ? 21 : 13
-      let rect = CGRect(x: x, y: 37 - height / 2, width: 20, height: height)
+    let count = 4 * style.pulses
+    let step = state.bar > 0 ? Int(state.progress * Double(count)) : -1
+    let stride = 104 / CGFloat(style.pulses)
+    for i in 0..<count {
+      let x = 26 + CGFloat(i) * stride + CGFloat((i / style.pulses) * 6)
+      let height: CGFloat = i % style.pulses == 0 ? 21 : 13
+      let rect = CGRect(x: x, y: 37 - height / 2, width: stride - 6, height: height)
       let color = i == step ? ember : i < step ? ember.copy(alpha: 0.48)! :
-        CGColor(gray: i % 4 == 0 ? 0.42 : 0.25, alpha: 1)
+        CGColor(gray: i % style.pulses == 0 ? 0.42 : 0.25, alpha: 1)
       g.setFillColor(color)
       g.addPath(CGPath(roundedRect: rect, cornerWidth: 3, cornerHeight: 3, transform: nil))
       g.fillPath()

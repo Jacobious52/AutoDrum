@@ -1,12 +1,12 @@
 # AutoDrum
 
-**Live metal drums for guitar on macOS.** Plug into an audio interface and play a riff. The kick follows palm mutes, eases back for leads and comes back when you chug. Lock the pulse to keep the snare and cymbals going through rests.
+**A live drummer for guitar on macOS.** Plug into an audio interface and play a riff. Follow palm mutes with double kicks, settle into a rock backbeat or swing in 12/8. Lock the tempo through rests and let your playing bring in the chorus.
 
-**[Download AutoDrum 1.6 for Mac](https://github.com/Jacobious52/AutoDrum/releases/download/v1.6/AutoDrum-1.6-macOS-universal.dmg)** · [ZIP](https://github.com/Jacobious52/AutoDrum/releases/download/v1.6/AutoDrum-1.6-macOS-universal.zip) · [11-second demo](https://github.com/Jacobious52/AutoDrum/releases/download/v1.6/AutoDrum-1.6-demo.mp4) · [Dry vs. 5153](https://github.com/Jacobious52/AutoDrum/releases/download/v1.6/AutoDrum-1.6-dry-then-5153.m4a) · [Setup guide](GUIDE.md)
+**[Download AutoDrum 1.7 for Mac](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-macOS-universal.dmg)** · [ZIP](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-macOS-universal.zip) · [Watch the chorus kick in](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-demo.mp4) · [Hear ten new grooves](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-grooves.m4a) · [Setup guide](GUIDE.md)
 
 One download for **Apple silicon and Intel**, macOS 14 or newer. Includes the Forge drum kit, a boosted 5153 high-gain NAM A2 capture and three mic blends of a 4×12 cabinet. The installed app works offline without a DAW, plugin or account.
 
-![AutoDrum following a riff with a USB audio interface, NAM monitoring and the Forge kit at 94 BPM](docs/AutoDrum.png)
+![AutoDrum at 94 BPM. British metal is playing and a change to Gallop is queued for the chorus.](docs/AutoDrum.png)
 
 ## Install
 
@@ -30,12 +30,22 @@ Choose **Groove**, **Half-time** and **Smart**, then press **Start Jam**. Play f
 
 Prefer a click? Select **Fixed** and **Click until first pick**. The drums take over when you play.
 
+## Switch grooves hands-free
+
+1. Choose **British metal** under **Drummer**. Select **Smart** for reactive kicks or **Band** for the drummer’s own kick part.
+2. Click **Auto sections → Listen** above the kit. The automatic pairing gives you **Gallop** for the chorus. Choose any other chorus from the menu.
+3. Play a steady opening riff. Try opening up into ringing chords or a busier gallop. Watch for **Verse → Chorus** and listen for the change on beat one. Return to the opening feel to bring the verse back.
+
+Listen responds to your picking and can miss a subtle change. For a predictable arrangement, switch every **4, 8 or 16 bars**. **Preview** demonstrates Listen with four bars of each part. Auto sections starts off and remembers your choice.
+
+[Download the interactive sampler](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-styles.html) and open it in a browser to compare all 16 styles offline. The [style guide](GUIDE.md#drum-styles) covers kick patterns, section pairings and fills.
+
 ## Play and record
 
-- Switch between six styles and choose **Smart**, **Follow** for each detected pick, or **16ths** for steady double pedal. Adjust punch, intensity, fills, timing and the kit mixer.
+- Use **[** and **]** to change styles. Press **F** to cue or cancel a fill. **Follow** matches individual picks and **16ths** runs steady double pedal. Adjust punch, intensity, fills, timing and the kit mixer.
 - **Record** saves the selected guitar input before NAM, stereo drums and drum MIDI. Send MIDI to an external instrument if you prefer.
 - **Video** or **⌘R** combines the app window, settings, webcam, guitar, drums and optional voice into one 1080p MP4. Choose **MP4 guitar** for input, NAM or a configured return. **⇧⌘M** mutes or resumes voice. Full-window capture requires macOS 14.4 or newer.
-- Takes stay in `~/Music/AutoDrum` until you share them. The demo runs a continuous drop-D guitar take through the bundled amp. A waveform fills the webcam slot.
+- Takes stay in `~/Music/AutoDrum` until you share them. The demo runs a drop-D guitar take with an edited level change through the bundled amp. A waveform fills the webcam slot.
 
 See [interface routing](GUIDE.md#first-jam), [amp settings](GUIDE.md#nam-amp), [troubleshooting](GUIDE.md#playing-and-tuning), [video](GUIDE.md#record-a-video) and [audio recording](GUIDE.md#record-audio-and-midi).
 

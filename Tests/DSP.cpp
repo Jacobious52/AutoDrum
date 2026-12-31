@@ -119,7 +119,7 @@ int main() {
     }
     auto start = std::chrono::steady_clock::now();
     float maximum = 0;
-    for (int style = 0; style < 6; style++) {
+    for (int style = 0; style < StyleCount; style++) {
         Events e;
         j.reset(48000, &kit, &e, true);
         p.style = style;
@@ -138,6 +138,6 @@ int main() {
         }
     }
     auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    printf("72 s of preview rendered in %.3fs, peak %.3f, failures %d\n", elapsed, maximum, failures);
+    printf("%d s of preview rendered in %.3fs, peak %.3f, failures %d\n", 12 * StyleCount, elapsed, maximum, failures);
     return failures != 0;
 }

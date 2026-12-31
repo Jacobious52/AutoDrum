@@ -57,6 +57,33 @@ int main() {
         tap->stop();
         assert(!tap->begin());
     }
+    // The movie follows the audible kit when the selected verse remains
+    // unchanged. A four-bar chorus starts and ends on the audio clock.
+    jam.reset(48000, &kit, nullptr, true);
+    auto song = defaults;
+    song.bpm = 160;
+    song.style = Shuffle;
+    song.sectionMode = 4;
+    song.chorusStyle = British;
+    song.pedal = Band;
+    jam.set(song);
+    tap->start(0, 1);
+    for (int i = 0; i < 9 * 72000; i += 128) {
+        assert(tap->begin());
+        for (int j = 0; j < 128; ++j) {
+            float l, r, dl, dr;
+            jam.render(0, l, r, dl, dr);
+            tap->append(0, 0, dl, dr);
+        }
+        tap->flush(i + 128, jam.view, song);
+        tap->end();
+        assert(tap->read(b) && b.count == 128 && b.pedal == Band);
+        const int bar = (i + 127) / 72000;
+        const bool chorus = bar >= 4 && bar < 8;
+        assert(b.section == (chorus ? 2 : 1));
+        assert(b.style == (chorus ? British : Shuffle));
+    }
+    tap->stop();
     // A stalled video writer never waits on the audio thread.
     tap->start(1, 1);
     assert(tap->begin());

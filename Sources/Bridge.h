@@ -4,9 +4,16 @@
 extern "C" {
 #endif
 
+// Persisted IDs are independent of the order of the style picker.
+enum {
+    ADStyleMetalcore = 0, ADStyleBreakdown, ADStyleThrash, ADStyleBlast, ADStyleGroove,
+    ADStyleChugs, ADStyleBritish, ADStyleGallop, ADStyleReverse, ADStyleRock, ADStyleHardRock,
+    ADStylePunk, ADStyleNewWave, ADStyleFunk, ADStyleShuffle, ADStyleReggae, ADStyleCount
+};
+
 typedef struct {
-    int style;     // Metalcore, breakdown, thrash, blast, groove, kicks only
-    int pedal;     // follow, smart, sixteenths
+    int style;     // ADStyle IDs above
+    int pedal;     // follow, smart, sixteenths, band
     int tempoMode; // auto, fixed, or half-time auto
     int monitor;   // off, input, NAM A2, hardware FX return
     float bpm, threshold, energy, fills, humanize;
@@ -15,6 +22,7 @@ typedef struct {
     float clickLevel;
     int clipGuitar; // 1 = guitar input, 2 = NAM, 3 = FX return
     float ampDrive, ampGate, ampPresence; // dB, independent of the pick detector
+    int sectionMode, chorusStyle; // 0 off, 1 listen, or bars per part. -1 lifts the verse style.
 } ADParams;
 
 typedef struct {
@@ -25,7 +33,8 @@ typedef struct {
 
 typedef struct {
     float input, output, tempo, progress, wet, drums;
-    int status, beat, bar, lead;
+    int status, beat, bar, lead, style, fillQueued;
+    int section, sectionBars, sectionQueued, learned; // 0 off, 1 verse, 2 chorus
     uint32_t picks, hits[11], callbacks, errors;
     uint32_t frames, rate, dropped;
     double takeSeconds;
@@ -37,7 +46,7 @@ typedef struct {
 typedef struct {
     uint64_t hostEnd, first;
     uint32_t count, hits[11];
-    int style, pedal, bar, status, lead;
+    int style, pedal, bar, status, lead, section;
     float tempo, progress, wetPeak;
     float samples[AD_CLIP_FRAMES * 2];
 } ADClipBlock;
@@ -51,6 +60,9 @@ void adDestroy(ADHandle h);
 void adSet(ADHandle h, ADParams p);
 void adStrike(ADHandle h, int instrument);
 void adRearm(ADHandle h);
+void adFill(ADHandle h);
+// Kick pattern in the first bar, least significant bit first.
+uint16_t adKickPattern(int style);
 // Route changes are made while stopped. fxFirst is zero-based or -1.
 // A mono output can target one physical channel on a multichannel interface.
 void adRoute(ADHandle h, int fxFirst, int fxStereo, int monoOutput, int cabinet, int lite);
