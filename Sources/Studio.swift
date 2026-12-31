@@ -13,6 +13,7 @@ struct Display: Equatable {
   var kicks = 0, picks = 0
   var lead = false, fillQueued = false
   var style = 0
+  var styleReason = ADListening, nextStyle = -1
   var section = 0, sectionBars = 0
   var feel = ADFeelRiff
   var sectionQueued = false, learned = false
@@ -39,8 +40,12 @@ struct Display: Equatable {
   @Published var showHelp = false
   @Published var showMixer = false
   @Published var showBalance = false
+  @Published private(set) var holdingStyle = false
   @Published var settings: Settings {
     didSet {
+      if oldValue.autoStyle != settings.autoStyle || oldValue.styleRange != settings.styleRange {
+        holdingStyle = false
+      }
       apply()
       if let data = try? JSONEncoder().encode(settings) {
         // Keep v1 readable by older builds whose pickers had just six rows.
@@ -138,9 +143,18 @@ struct Display: Equatable {
   }
   var countIn: Bool { playing && meters.phase == 6 }
   var audibleStyle: DrumStyle {
-    busy && meters.tempo > 0 ? DrumStyle.lookup(meters.style) : settings.drumStyle
+    if busy && meters.tempo > 0 { return DrumStyle.lookup(meters.style) }
+    return settings.autoStyle ? DrumStyle.lookup(ADStyleGroove) : settings.drumStyle
+  }
+  var styleTitle: String {
+    if !settings.autoStyle { return settings.drumStyle.name }
+    if mode == .preview { return audibleStyle.name }
+    if !playing { return "Waiting for guitar" }
+    if countIn || meters.tempo == 0 { return "Listening…" }
+    return audibleStyle.name
   }
   var stylePending: Bool {
+    if settings.autoStyle { return playing && !holdingStyle && meters.nextStyle >= 0 }
     let target = meters.section == 2 && settings.hasSections ? settings.chorusStyle : settings.drumStyle
     return playing && !countIn && !settings.kicksOnly && !audibleStyle.kicksOnly
       && audibleStyle.id != target.id
@@ -150,9 +164,32 @@ struct Display: Equatable {
     if canFill { adFill(engine) }
   }
   func stepStyle(_ direction: Int) {
-    settings.style = settings.drumStyle.neighbor(direction, keepClock: playing).id
+    let from = settings.autoStyle ? audibleStyle : settings.drumStyle
+    chooseStyle(from.neighbor(direction, keepClock: playing).id)
+  }
+  func chooseStyle(_ id: Int) {
+    var next = settings
+    next.autoStyle = false
+    next.style = id
+    settings = next
+  }
+  var canHoldStyle: Bool { settings.autoStyle && playing && canFill }
+  func toggleStyleHold() {
+    guard canHoldStyle else { return }
+    holdingStyle.toggle()
+    apply()
   }
   var styleHint: String {
+    if settings.autoStyle {
+      if mode == .preview { return "Preview · Auto listens in a jam" }
+      if !playing { return "Changes style on beat one" }
+      if countIn || meters.tempo == 0 { return "Waiting for the groove" }
+      if holdingStyle { return "Style held · H to resume" }
+      if meters.lead { return "Lead · Keeping this style" }
+      if meters.feel == ADFeelSpace { return "Rest · Keeping this style" }
+      if stylePending { return "Hearing " + DrumStyle.lookup(meters.nextStyle).name + "…" }
+      return styleClue(meters.styleReason)
+    }
     if stylePending { return "Next bar · Playing " + audibleStyle.name }
     if settings.hasSections && settings.chorus != -1 {
       return "Chorus · " + settings.chorusStyle.name
@@ -246,7 +283,7 @@ struct Display: Equatable {
     engine = h
     settings = ["settings-v2", "settings-v1"].lazy.compactMap { key in
       UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Settings.self, from: $0) }
-    }.first ?? Settings()
+    }.first ?? Settings.firstJam
     refresh()
     apply()
     let t = Timer(timeInterval: 1 / 30.0, repeats: true) { [weak self] _ in
@@ -256,7 +293,7 @@ struct Display: Equatable {
     timer = t
   }
   deinit { adDestroy(engine) }
-  func apply() { adSet(engine, settings.params(input)) }
+  func apply() { adSet(engine, settings.params(input, holdStyle: holdingStyle)) }
   func refresh() {
     var raw = Array(repeating: ADDevice(), count: 128)
     var preferred: UInt32 = 0
@@ -359,6 +396,8 @@ struct Display: Equatable {
     if m.output < 0.001 { m.output = 0 }
     m.tempo = Double(s.tempo)
     m.style = Int(s.style)
+    m.styleReason = Int(s.styleReason)
+    m.nextStyle = Int(s.nextStyle)
     m.fillQueued = s.fillQueued != 0
     m.section = Int(s.section)
     m.sectionBars = Int(s.sectionBars)
@@ -468,10 +507,15 @@ struct Display: Equatable {
     video.jamStopping()
     if recording { finishRecording() }
     adStop(engine)
+    holdingStyle = false
     mode = .idle
     meters = Display()
   }
   func rearm() {
+    if holdingStyle {
+      holdingStyle = false
+      apply()
+    }
     adRearm(engine)
     message(settings.usesClick ? "Metronome restarted" : "Play the next downbeat", 1.6)
   }

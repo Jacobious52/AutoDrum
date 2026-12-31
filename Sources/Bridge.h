@@ -11,6 +11,13 @@ enum {
     ADStylePunk, ADStyleNewWave, ADStyleFunk, ADStyleShuffle, ADStyleReggae, ADStyleCount
 };
 enum { ADFeelRiff = 0, ADFeelMuted, ADFeelOpen, ADFeelSpace };
+enum { ADManual = 0, ADHeavyRock, ADAllStyles, ADMetalOnly };
+// What the guitar played to earn the current style. No UI strings, heap
+// allocations or recording of the input are needed on the audio thread.
+enum {
+    ADListening = 0, ADSpaced, ADPocket, ADMutedRun, ADOpenChords, ADStraight,
+    ADForward, ADReverse, ADDrive, ADRapid, ADSwing, ADOffbeats, ADChops
+};
 
 typedef struct {
     int style;     // ADStyle IDs above
@@ -24,6 +31,7 @@ typedef struct {
     int clipGuitar; // 1 = guitar input, 2 = NAM, 3 = FX return
     float ampDrive, ampGate, ampPresence; // dB, independent of the pick detector
     int sectionMode, chorusStyle; // 0 off, 1 listen, or bars per part. -1 lifts the verse style.
+    int autoStyle, holdStyle; // style range, transient hold for this performance
 } ADParams;
 
 typedef struct {
@@ -36,6 +44,7 @@ typedef struct {
     float input, output, tempo, progress, wet, drums;
     int status, beat, bar, lead, style, fillQueued, feel;
     int section, sectionBars, sectionQueued, learned; // 0 off, 1 verse, 2 chorus
+    int styleReason, nextStyle; // -1 when no change is expected
     uint32_t picks, hits[11], callbacks, errors;
     uint32_t frames, rate, dropped;
     double takeSeconds;

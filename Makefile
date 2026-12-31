@@ -46,7 +46,12 @@ riffs: .build/Jam.o
 	clang++ $(FLAGS) Tests/Riffs.cpp .build/Jam.o -o .build/riffs
 	.build/riffs
 
-check: test io riffs mix pulse groove smart styles clip-tap routes amp-test
+check: test io riffs mix pulse groove smart styles auto-style clip-tap routes amp-test
+
+.PHONY: auto-style
+auto-style: .build/Jam.o
+	clang++ $(FLAGS) Tests/AutoStyle.cpp .build/Jam.o -o .build/auto-style
+	.build/auto-style
 
 .PHONY: styles
 styles: .build/Jam.o
@@ -82,7 +87,7 @@ mix: .build/Jam.o
 
 # Optional real-guitar tests. fetch-di downloads additional test fixtures.
 DI_PYTHON ?= .build/di/env/bin/python
-.PHONY: fetch-di check-di check-smart check-sections check-pulse
+.PHONY: fetch-di check-di check-smart check-sections check-pulse check-styles
 fetch-di:
 	python3 Tools/fetch_di.py
 
@@ -98,6 +103,9 @@ check-smart: .build/di/engine.dylib
 
 check-sections: .build/di/engine.dylib
 	$(DI_PYTHON) Tools/check_sections.py $(DI_ARGS)
+
+check-styles: .build/di/engine.dylib
+	$(DI_PYTHON) Tools/check_styles.py $(DI_ARGS)
 
 check-pulse: .build/di/engine.dylib
 	$(DI_PYTHON) Tools/check_pulse.py $(DI_ARGS)

@@ -246,7 +246,11 @@ struct Stage: View {
           LabelCaps("Forge", .paper)
         }
         Spacer(minLength: 4)
-        SectionButton(s: s).fixedSize()
+        if s.settings.autoStyle {
+          StyleRangeMenu(s: s).fixedSize()
+        } else {
+          SectionButton(s: s).fixedSize()
+        }
         Button {
           s.showMixer.toggle()
         } label: {

@@ -246,6 +246,8 @@ struct Audio final : Observer {
         s.sectionQueued = v.sectionQueued;
         s.learned = v.learned;
         s.feel = v.feel;
+        s.styleReason = v.styleReason;
+        s.nextStyle = v.nextStyle;
         s.lead = v.lead;
         s.picks = v.picks;
         s.frames = n;

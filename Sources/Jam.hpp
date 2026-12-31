@@ -1,5 +1,5 @@
 #pragma once
-#include "Bridge.h"
+#include "AutoStyle.hpp"
 #include "Feel.hpp"
 #include "Opening.hpp"
 #include "Sections.hpp"
@@ -13,20 +13,12 @@
 namespace ad {
 using std::clamp;
 enum Drum { Kick, Snare, Hat, Open, Ride, Crash, China, High, Mid, Floor, Bell, Count };
-enum Style {
-    Metalcore = ADStyleMetalcore, Breakdown = ADStyleBreakdown, Thrash = ADStyleThrash,
-    Blast = ADStyleBlast, Groove = ADStyleGroove, Chugs = ADStyleChugs,
-    British = ADStyleBritish, Gallop = ADStyleGallop, ReverseGallop = ADStyleReverse,
-    Rock = ADStyleRock, HardRock = ADStyleHardRock, Punk = ADStylePunk,
-    NewWave = ADStyleNewWave, Funk = ADStyleFunk, Shuffle = ADStyleShuffle, Reggae = ADStyleReggae,
-    StyleCount = ADStyleCount
-};
 enum Phase { Waiting, Learning, Tracking, Fixed, Following, Locked, CountingIn };
 enum TempoMode { AutoTempo, FixedTempo, HalfTime };
 enum Pedal { Follow, Smart, Sixteenths, Band };
 constexpr uint8_t notes[] = {36, 38, 42, 46, 51, 49, 52, 50, 47, 43, 53};
 constexpr ADParams defaults{0, Smart, AutoTempo, 2, 140, -40, .66, .44, .22,
-                            .54, .70, 1, 1, 1, 1, .6, 1, 1, .6, 1, 3, -57, 0, 0, -1};
+                            .54, .70, 1, 1, 1, 1, .6, 1, 1, .6, 1, 3, -57, 0, 0, -1, ADManual, 0};
 struct Sample {
     std::vector<float> data, punchDelta;
     int length = 0;
@@ -66,7 +58,7 @@ class Spectrum {
     Tone tone;
     void reset(double sr);
     float pitch(double sr) const;
-    bool periodicLow(double sr, float confidence) const;
+    bool periodic(double sr, float confidence, double highest = 155.) const;
     bool updated() const { return hop == 0 && count == 0; }
     bool tick(float x, float gate, bool sustained) {
         sum += x;
@@ -104,7 +96,8 @@ class Detector {
     Tone tone() const { return spectrum.tone; }
     bool newTone() const { return spectrum.updated(); }
     float pitch() const { return spectrum.pitch(rate); }
-    bool periodicLow(float confidence) const { return spectrum.periodicLow(rate, confidence); }
+    bool periodicLow(float confidence) const { return spectrum.periodic(rate, confidence); }
+    bool singlePitch() const { return spectrum.periodic(rate, .93f, 1200.); }
 };
 
 // Decisions for Smart only. Inspect a note after its attack, without
@@ -207,7 +200,7 @@ class Jam {
     uint32_t randomState = 122333;
     float random();
     Detector detector;
-    GuitarPhrase phrase;
+    GuitarPhrase phrase, styleGuard;
     Tracker tracker;
     Opening opening;
     int64_t lastHand = -1;
@@ -218,6 +211,8 @@ class Jam {
     int64_t now = 0, lastPick = -1000000, lastKick = -1000000, lastSignal = 0;
     int step = 0, firstBar = 0, verseStyle = Metalcore;
     Feel feel;
+    AutoStyle styles;
+    bool styleSolo() const { return p.pedal == Smart ? phrase.lead : styleGuard.lead; }
     int lastLift = -16;
     bool openingAccent = false;
     bool responding() const {
@@ -254,9 +249,12 @@ class Jam {
     void play(int drum, float velocity);
     void pick(float velocity);
     int sectionStyle(bool chorus) const {
+        if (p.autoStyle)
+            return view.nextStyle >= 0 && !p.holdStyle ? view.nextStyle : p.style;
         return chorus && p.chorusStyle >= 0 ? p.chorusStyle : verseStyle;
     }
     int kickStyle() const;
+    bool returningChugs(int style) const;
     void pickKick(float velocity);
     void listen();
     void leadKick(int i, int bar, float power, bool fill, bool backbeat);
@@ -277,6 +275,7 @@ class Jam {
     struct Readout {
         int phase = Waiting, beat = -1, bar = 0, style = Metalcore;
         int section = 0, sectionBars = 0;
+        int styleReason = ADListening, nextStyle = -1;
         int feel = ADFeelRiff;
         bool sectionQueued = false, learned = false;
         bool lead = false, fillQueued = false;

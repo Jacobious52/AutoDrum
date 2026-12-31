@@ -96,7 +96,24 @@ struct AmpSettings: Codable, Equatable {
 struct Settings: Codable, Equatable {
   var style = 0, pedal = 1, tempoMode = 0, monitor = 0
   var drumStyle: DrumStyle { DrumStyle.lookup(style) }
-  var kicksOnly: Bool { drumStyle.kicksOnly }
+  var kicksOnly: Bool { !autoStyle && drumStyle.kicksOnly }
+  // Manual arrangements survive switching Auto on and off. A missing
+  // preference in a previous install means keep its manual style.
+  private var savedAutoStyle: Bool?
+  private var savedRange: Int?
+  var autoStyle: Bool {
+    get { savedAutoStyle ?? false }
+    set { savedAutoStyle = newValue }
+  }
+  var styleRange: StyleRange {
+    get { savedRange.flatMap(StyleRange.init(rawValue:)) ?? .heavyRock }
+    set { savedRange = newValue.rawValue }
+  }
+  static var firstJam: Settings {
+    var s = Settings()
+    s.autoStyle = true
+    return s
+  }
   private var savedSections: Int?
   private var savedChorus: Int?
   static let sectionChoices = [0, 1, 4, 8, 16]
@@ -111,7 +128,7 @@ struct Settings: Codable, Equatable {
     get { savedChorus ?? drumStyle.partner?.id ?? -1 }
     set { savedChorus = (0..<ADStyleCount).contains(newValue) && newValue != ADStyleChugs ? newValue : -1 }
   }
-  var hasSections: Bool { sections != 0 && !kicksOnly }
+  var hasSections: Bool { !autoStyle && sections != 0 && !kicksOnly }
   var chorusStyle: DrumStyle { chorus == -1 ? drumStyle : DrumStyle.lookup(chorus) }
   var bpm = 140.0, threshold = -40.0, energy = 66.0, fills = 44.0, humanize = 22.0
   var guitar = 54.0, drums = 70.0, kick = 100.0, snare = 100.0, cymbals = 100.0, toms = 100.0
@@ -255,7 +272,7 @@ struct Settings: Codable, Equatable {
   var fixed: Bool { tempoMode == 1 }
   var usesClick: Bool { fixed && metronome && !kicksOnly }
   var referenceBPM: Double { halfTime ? bpm * 0.5 : bpm }
-  func params(_ input: Device?) -> ADParams {
+  func params(_ input: Device?, holdStyle: Bool = false) -> ADParams {
     ADParams(
       style: Int32(style), pedal: Int32(pedal), tempoMode: Int32(tempoMode),
       monitor: input?.builtIn == false ? Int32(monitor) : 0, bpm: Float(bpm), threshold: Float(threshold),
@@ -266,6 +283,7 @@ struct Settings: Codable, Equatable {
       punch: Float(punch / 100), lockTempo: lockTempo ? 1 : 0, metronome: metronome ? 1 : 0,
       clickLevel: Float(clickLevel / 100), clipGuitar: Int32(resolvedSource(input).rawValue),
       ampDrive: Float(amp.drive), ampGate: Float(amp.gate), ampPresence: Float(amp.presence),
-      sectionMode: hasSections ? Int32(sections) : 0, chorusStyle: hasSections ? Int32(chorus) : -1)
+      sectionMode: hasSections ? Int32(sections) : 0, chorusStyle: hasSections ? Int32(chorus) : -1,
+      autoStyle: Int32(autoStyle ? styleRange.rawValue : ADManual), holdStyle: autoStyle && holdStyle ? 1 : 0)
   }
 }

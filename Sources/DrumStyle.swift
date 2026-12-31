@@ -1,5 +1,42 @@
 import Foundation
 
+enum StyleRange: Int, CaseIterable, Identifiable {
+  case heavyRock = 1, all, metal
+  var id: Int { rawValue }
+  var name: String {
+    switch self {
+    case .heavyRock: return "Metal & rock"
+    case .all: return "All styles"
+    case .metal: return "Metal only"
+    }
+  }
+  var detail: String {
+    switch self {
+    case .heavyRock: return "Metal, gallops, classic rock, hard rock and punk"
+    case .all: return "Adds funk, new wave, blues shuffle and reggae"
+    case .metal: return "Heavy and modern metal, including both gallops"
+    }
+  }
+}
+
+func styleClue(_ reason: Int) -> String {
+  switch reason {
+  case ADSpaced: return "Spaced low accents"
+  case ADPocket: return "Syncopated riff"
+  case ADMutedRun: return "Tight sixteenths"
+  case ADOpenChords: return "Ringing chords"
+  case ADStraight: return "Straight pulse"
+  case ADForward: return "Long · short · short"
+  case ADReverse: return "Short · short · long"
+  case ADDrive: return "Driving eighths"
+  case ADRapid: return "Fast, even sixteenths"
+  case ADSwing: return "Swinging eighths"
+  case ADOffbeats: return "Offbeat strums"
+  case ADChops: return "Short offbeat accents"
+  default: return "Listening for a riff…"
+  }
+}
+
 // Stable engine IDs, independent of the grouping in the browser. The video
 // inset and the main window both use this catalog.
 struct DrumStyle: Identifiable, Equatable {

@@ -101,11 +101,11 @@ float Spectrum::pitch(double sr) const {
     return 0;
 }
 
-bool Spectrum::periodicLow(double sr, float confidence) const {
+bool Spectrum::periodic(double sr, float confidence, double highest) const {
     // One cycle of a down-tuned string can fill an entire FFT window.
-    // Check for a repeating waveform over two windows, and only when
-    // a low note has already cleared the sustain test.
-    const int first = int(sr / (ratio * 155.));
+    // Check for a repeating waveform over two windows. Smart can limit
+    // this to low notes. Chord recognition includes upper strings.
+    const int first = int(sr / (ratio * highest));
     const int last = std::min(n + 16, int(sr / (ratio * 41.)));
     for (int lag = first; lag <= last; ++lag) {
         float cross = 0, power = 0;
@@ -828,9 +828,13 @@ void Jam::reset(double rate, const Kit *samples, Observer *sink, bool demoMode) 
 void Jam::rearm() {
     running = false;
     sections = {};
+    styles = {};
+    styleGuard = {};
+    view.styleReason = ADListening;
+    view.nextStyle = -1;
     view.section = view.sectionBars = 0;
     view.sectionQueued = view.learned = false;
-    changeStyle(verseStyle);
+    changeStyle(p.holdStyle ? p.style : verseStyle);
     click.release();
     step = 0;
     followDivision = 1;
@@ -882,6 +886,16 @@ void Jam::cueFill() {
 void Jam::set(ADParams params) {
     if (params.style < 0 || params.style >= StyleCount)
         params.style = Metalcore;
+    if (params.autoStyle < ADManual || params.autoStyle > ADMetalOnly)
+        params.autoStyle = ADManual;
+    if (params.autoStyle) {
+        // Auto owns the arrangement. A saved manual pair (even Kicks
+        // only) must not enter while the player is using the follower.
+        params.style = Groove;
+        params.sectionMode = 0;
+        params.chorusStyle = -1;
+    } else
+        params.holdStyle = 0;
     params.pedal = clamp(params.pedal, int(Follow), int(Band));
     if (params.chorusStyle < 0 || params.chorusStyle >= StyleCount || params.chorusStyle == Chugs)
         params.chorusStyle = -1;
@@ -898,20 +912,30 @@ void Jam::set(ADParams params) {
     }
     bool changed = params.tempoMode != p.tempoMode || params.bpm != p.bpm;
     bool lockChanged = params.lockTempo != p.lockTempo;
+    if (params.autoStyle != p.autoStyle || (changed && params.autoStyle)) {
+        styles = {};
+        styleGuard = {};
+        view.styleReason = ADListening;
+        view.nextStyle = -1;
+    }
+    if (params.holdStyle)
+        view.nextStyle = -1;
     if (params.threshold != p.threshold)
         gate = std::pow(10.f, params.threshold / 20);
     // Quantize live changes on the audio clock. The UI may re-send the
     // desired style when moving a fader, or select the current one to cancel.
-    if (verseStyle != params.style && (preview || params.style == Chugs || verseStyle == Chugs))
+    if ((preview && params.autoStyle != p.autoStyle) ||
+        (verseStyle != params.style && (preview || params.style == Chugs || verseStyle == Chugs)))
         rearm();
     verseStyle = params.style;
-    if (p.style != verseStyle && (!running || view.phase == CountingIn))
+    if (p.style != verseStyle && !params.holdStyle && (!running || view.phase == CountingIn))
         changeStyle(verseStyle);
     if (p.tempoMode != params.tempoMode && !preview && params.tempoMode != FixedTempo &&
         p.style != Chugs)
         rearm();
     if (params.pedal != p.pedal) {
         phrase = {};
+        styleGuard = {};
         feel = {};
         view.feel = ADFeelRiff;
         openingAccent = false;
@@ -1034,6 +1058,13 @@ void Jam::startClock(double tempo, double origin) {
         }
     } else if (std::abs(next - now) > .32 * period || next < now)
         next = now;
+    if (p.autoStyle && view.phase == Learning && !p.holdStyle) {
+        // The current pick will be observed below, after grid().
+        int style = styles.seed(tracker.at, tracker.count - 1, origin / sr, period / sr,
+                                (now - origin) / period, bpm, p.autoStyle, gate);
+        if (style != p.style) changeStyle(style);
+        view.styleReason = styles.reason();
+    }
     view.bpm = bpm;
     view.phase = playingPhase();
     view.beat = ((step / 4) % 4);
@@ -1045,6 +1076,8 @@ void Jam::pick(float velocity) {
     priorInterval = lastInterval;
     lastInterval = gap;
     lastSignal = lastPick = now;
+    if (running && p.autoStyle && p.pedal != Smart)
+        styleGuard.attack(now, sr, gap, velocity);
     if (!preview && running && p.pedal == Smart && p.style != Chugs) {
         phrase.attack(now, sr, gap, velocity);
         // Keep showing the player's attacks. The lead has its own kick
@@ -1101,6 +1134,10 @@ void Jam::pick(float velocity) {
     if (!running) {
         auto pulse = tracker.acquire(p.bpm, &opening, p.tempoMode == HalfTime);
         if (pulse.tempo > 0) {
+            // Once the longer opening analysis has found a repeating
+            // bar in the audio, keep that stronger meter evidence.
+            if (p.autoStyle && p.tempoMode == AutoTempo && p.lockTempo && !pulse.loose)
+                pulse.tempo = AutoStyle::openingTempo(tracker.at, tracker.count, pulse.tempo, p.autoStyle);
             followDivision = pulse.division;
             loose = pulse.loose;
             if (loose) {
@@ -1141,6 +1178,18 @@ int Jam::kickStyle() const {
     return p.style;
 }
 
+bool Jam::returningChugs(int style) const {
+    // A rock backbeat can still be finishing the bar when the guitar
+    // returns to metal. Let the foot catch the run before changing the
+    // hands. Leave straight strumming, leads and held styles alone.
+    if (!p.autoStyle || p.holdStyle || style < Rock || style > Punk ||
+        p.pedal != Smart || phrase.lead || view.feel == ADFeelOpen || !priorInterval)
+        return false;
+    const double longer = std::max(priorInterval, lastInterval) * sr / period;
+    const double shorter = std::min(priorInterval, lastInterval) * sr / period;
+    return longer < 2.35 && (view.feel == ADFeelMuted || shorter < 1.38);
+}
+
 void Jam::pickKick(float velocity) {
     float power = .52f + .22f * p.energy + .26f * velocity;
     // Leave room on beat one of a one-drop. The kit enters with hats.
@@ -1157,7 +1206,7 @@ void Jam::pickKick(float velocity) {
         // near an intended hit supplies its timing, not an extra footfall
         // on every strum. Metal keeps the immediate palm-mute response.
         const int style = kickStyle();
-        if (style >= Rock) {
+        if (style >= Rock && !returningChugs(style)) {
             const double scale = style == Shuffle ? .75 : 1.;
             const double pulse = where * scale;
             const int length = style == Shuffle ? 12 : 16;
@@ -1446,14 +1495,21 @@ void Jam::grid() {
                 sections.collecting == 1 && sections.halfway(step / 16, gate, phrase.lead);
     if (i == 0 || half) {
         const bool changedSection = half || sections.downbeat(p.sectionMode, preview, gate, phrase.lead);
-        const int wanted = sectionStyle(sections.chorus);
+        int wanted = sectionStyle(sections.chorus);
+        if (p.autoStyle && !preview) {
+            wanted = p.holdStyle ? p.style :
+                styles.downbeat(step / 4, bpm, p.autoStyle, gate, styleSolo(), p.style);
+            view.nextStyle = -1;
+            view.styleReason = styles.reason();
+        }
         // The outgoing half-time bar has not had its snare yet. Carry it
         // over the transition unless the new part already plays it here.
         if (half && p.style == Breakdown && wanted != Breakdown && wanted != Reggae)
             hit(Snare, .60f + .38f * p.energy);
+        const bool autoChange = p.autoStyle && p.style != wanted;
         if (p.style != wanted || changedSection)
             changeStyle(wanted);
-        if (changedSection)
+        if (changedSection || autoChange)
             lift = true;
         view.section = !sections.mode ? 0 : sections.chorus ? 2 : 1;
         view.sectionBars = sections.bars;
@@ -1465,6 +1521,8 @@ void Jam::grid() {
         view.sectionQueued = sections.queued;
         view.learned = sections.learned != 0;
     }
+    if (i == 12 && !preview && p.autoStyle && !p.holdStyle)
+        view.nextStyle = styles.forecast(step / 4 + 1, bpm, p.autoStyle, gate, styleSolo(), p.style);
     if (i % 4 == 0 && sections.mode == 1 && sections.collecting >= 0) {
         sections.collecting = i / 4;
         view.learned = sections.learned != 0;
@@ -1540,7 +1598,7 @@ void Jam::patternKick(int i, int bar, float power, bool fill) {
         // Preserve a real stroke arriving just before an arranged one.
         if (now - lastKick < clamp(.55 * period, .05 * sr, .085 * sr))
             return;
-        if (!solo && p.style < Rock) {
+        if (!solo && (p.style < Rock || returningChugs(p.style))) {
             // Respond to spaced attacks, but never put a grid kick just
             // ahead of the next pick in a stream of fast palm mutes.
             double since = (now - lastPick) / period;
@@ -1723,6 +1781,15 @@ void Jam::render(float x, float &left, float &right, float &drumL, float &drumR,
         }
         if (now == phrase.due)
             listen();
+        // Other pedals still need solo protection for Auto style. Run
+        // the same note test without letting it fire or suppress kicks,
+        // change the tempo follower, or alter Band's written parts.
+        if (p.autoStyle && p.pedal != Smart) {
+            if (detector.newTone())
+                styleGuard.measure(detector.tone(), (now - lastPick) / sr);
+            if (now == styleGuard.due)
+                styleGuard.inspect(detector, gate, lastPick, sr);
+        }
         if (detector.level() > gate * 1.4f)
             lastSignal = now;
         const bool held = running && view.phase != Tracking;
@@ -1753,6 +1820,19 @@ void Jam::render(float x, float &left, float &right, float &drumL, float &drumR,
         const auto tone = detector.newTone() ? detector.tone() : Tone{};
         bool heldLow = phrase.ringingLow && tone.power > gate * gate * .2 && now - lastPick >= .36 * sr;
         sections.observe(x, tone.low, tone.power, heldLow);
+    }
+    if (p.autoStyle && !preview && view.phase != Waiting && view.phase != CountingIn) {
+        const auto tone = detector.newTone() ? detector.tone() : Tone{};
+        if (running) {
+            if (before != view.picks)
+                styles.attack(step - (next - now) / period);
+            if (step > 0) {
+                styles.sample((step - 1) / 4, x, tone.low, tone.power, styleSolo());
+                if (now - lastPick == int(.090 * sr) && detector.level() > gate)
+                    styles.tail((step - 1) / 4, detector.singlePitch());
+            }
+        } else
+            styles.warming(x, tone.low, tone.power);
     }
     for (auto &q : pending)
         if (q.due >= 0 && q.due <= now) {

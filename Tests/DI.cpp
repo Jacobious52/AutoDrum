@@ -126,3 +126,44 @@ extern "C" int replaySectionBeats(const float *audio, int frames, int rate, floa
     }
     return n;
 }
+
+// Emit one record for the opening and every subsequent style change.
+// This deliberately gets no information about the contents of the riff.
+extern "C" int replayStyles(const float *audio, int frames, int rate, float hint, int fixed,
+                            int range, int pedal, int click, int *out, int capacity) {
+    auto p = defaults;
+    p.monitor = 0;
+    p.tempoMode = fixed ? FixedTempo : AutoTempo;
+    p.bpm = hint;
+    p.metronome = click;
+    p.autoStyle = range;
+    p.pedal = pedal;
+    Jam jam;
+    jam.reset(rate, nullptr, nullptr);
+    jam.set(p);
+    int n = 0;
+    double origin = 0, tempo = 0;
+    for (int i = 0; i < frames; ++i) {
+        int before = jam.view.style, bar = jam.view.bar;
+        float l, r, dl, dr;
+        jam.render(audio[i], l, r, dl, dr);
+        const auto &v = jam.view;
+        if (!v.bpm) continue;
+        if (!tempo) {
+            tempo = v.bpm;
+            origin = i - (v.bar - 1 + double(v.progress)) * rate * 240 / tempo;
+        }
+        if (v.bpm != tempo || !AutoStyle::allowed(v.style, range) || v.section)
+            return -1;
+        if (v.phase == CountingIn || (n && v.style == before)) continue;
+        if (n >= capacity || (n && (v.bar == bar || v.beat != 0))) return -2;
+        if (n && std::abs(i - origin - (v.bar - 1) * rate * 240 / tempo) > 2)
+            return -3;
+        out[4*n] = i;
+        out[4*n+1] = v.style;
+        out[4*n+2] = int(std::lround(tempo*1000));
+        out[4*n+3] = v.styleReason;
+        ++n;
+    }
+    return n;
+}

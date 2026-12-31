@@ -1,4 +1,23 @@
-# AutoDrum 1.8 checks
+# AutoDrum 1.9 checks
+
+## Auto style
+
+The [30.7-second demo](https://github.com/Jacobious52/AutoDrum/releases/download/v1.9/AutoDrum-1.9-demo.mp4) uses the `demo()` exercise in [check_styles.py](Tools/check_styles.py). A simulated interface plays individual [CC0 guitar strikes](Tools/di_sources.txt) arranged into five three-bar phrases. Timing, choice of strikes, levels and damping vary. The app sees only the dry audio, with a 140 BPM reference, Lock tempo, Smart and Metal & rock. The webcam position shows the waveform and the current style. The recorded guitar uses the Boosted 5153 model.
+
+The clock settled at 120.3 BPM. After the opening Groove, the app chose Breakdown at 2.0 s, Gallop at 8.0 s, Reverse gallop at 14.0 s, Hard rock at 22.0 s and Breakdown at 28.0 s. With Metal only the same input selected Metalcore for the open chords. The demo exercises the running app, including the MP4 writer, without a physical audio interface or camera.
+
+| Extended exercise | Passed |
+| --- | --- |
+| Gallop to reverse or reverse to gallop and back, Fixed tempo | 48 / 48 |
+| The same changes, Auto tempo starting from a 140 BPM reference | 48 / 48 |
+| Style held during low-string melodies with Smart | 162 / 162 |
+| Style held during low-string melodies with Band | 162 / 162 |
+
+Run `make check-styles DI_ARGS="--extended"` after the [optional fixture setup](GUIDE.md#optional-real-guitar-tests). Each gallop trial checks the choice near the end of each three-bar phrase and requires a locked tempo within 3.5% of the target. Both directions use different performances, dynamics and timing offsets at 90, 120, 150 and 180 BPM. The melody checks follow four bars of rhythm with moving, descending or repeated notes. These are edited examples with known changes. They do not measure how often a player will like the chosen style on a new song.
+
+The [native tests](Tests/AutoStyle.cpp) check all 15 eligible styles, exclude Kicks only, and verify the beat and main snare against sample time at 44.1, 48 and 96 kHz. They cover rearming, the count-in, Hold, manual changes, silence and each kick mode. A separate Mac window test checked the compact layout, live Hold and resume, manual settings recovery and Preview.
+
+## Earlier Listen demo
 
 The [23-second demo from 1.7](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-demo.mp4) shows Listen using British metal, the automatic Gallop pairing and Band kicks at 94 BPM. A simulated interface feeds nine bars of [unfa’s CC0 drop-D guitar recording](https://freesound.org/people/unfa/sounds/182803/) into the audio callback at 48 kHz. A waveform and the current section occupy the webcam position. The amp is the full Boosted 5153 with the 4×12 Dual mic response. The video mix uses −6 dB for NAM and −4 dB for drums.
 
@@ -11,9 +30,9 @@ The [opening riff test](Tools/check_pulse.py) builds three bars from individual 
 | Engine and test set | Within 4% of target | More than 30% fast | Still learning after three bars | Median wait from first pick to lock |
 | --- | --- | --- | --- | --- |
 | 1.7, standard | 182 / 504 | 221 | 0 | 1.53 s |
-| 1.8, standard | 434 / 504 | 28 | 17 | 3.41 s |
+| 1.8 and 1.9, standard | 434 / 504 | 28 | 17 | 3.41 s |
 | 1.7, extended | 193 / 504 | 201 | 0 | 1.55 s |
-| 1.8, extended | 423 / 504 | 14 | 20 | 3.37 s |
+| 1.8 and 1.9, extended | 423 / 504 | 14 | 20 | 3.37 s |
 
 The extra time lets Auto check for a repeating phrase before committing to a backbeat. The median includes only cases that locked. The kick can follow picks while the snare is still waiting. This comparison tests controlled edits. Live results depend on the opening riff and the pulse the player intends.
 

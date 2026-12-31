@@ -14,7 +14,7 @@ struct Trace final : Observer {
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: replay Guitar.wav [threshold-dB] [bpm] [pedal] [style] [tempo-mode] [sections] [chorus-style]\n");
+        fprintf(stderr, "Usage: replay Guitar.wav [threshold-dB] [bpm] [pedal] [style] [tempo-mode] [sections] [chorus-style] [auto-style]\n");
         return 1;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -36,6 +36,7 @@ int main(int argc, char **argv) {
     p.tempoMode=argc>6?atoi(argv[6]):0;
     p.sectionMode=argc>7?atoi(argv[7]):0;
     p.chorusStyle=argc>8?atoi(argv[8]):-1;
+    p.autoStyle=argc>9?atoi(argv[9]):ADManual;
     Trace obs;
     Jam j;
     j.reset(rate,nullptr,&obs);
@@ -48,8 +49,12 @@ int main(int argc, char **argv) {
         float x=sample*(1.f/8388608),l,r,dl,dr;
         auto picks=j.view.picks;
         auto section=j.view.section, feel=j.view.feel;
+        auto style=j.view.style, reason=j.view.styleReason;
         bool learned=j.view.learned, lead=j.view.lead;
         j.render(x,l,r,dl,dr);
+        if (p.autoStyle && (j.view.style != style || j.view.styleReason != reason))
+            printf("%8.4f  auto style %d, reason %d, bar %d beat %d\n", double(frame)/rate,
+                   j.view.style, j.view.styleReason, j.view.bar, j.view.beat + 1);
         if (learned != j.view.learned && j.view.learned)
             printf("%8.4f  learned opening\n", double(frame)/rate);
         if (j.view.section != section)

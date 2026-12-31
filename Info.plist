@@ -7,8 +7,8 @@
     <key>CFBundleIdentifier</key><string>local.jacob.AutoDrum</string>
     <key>CFBundleIconFile</key><string>AutoDrum.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.8</string>
-    <key>CFBundleVersion</key><string>13</string>
+    <key>CFBundleShortVersionString</key><string>1.9</string>
+    <key>CFBundleVersion</key><string>14</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSMicrophoneUsageDescription</key><string>AutoDrum listens to your guitar interface to match the drums. For video, you can also choose a voice microphone to mix into the clip. Audio is saved locally only when you record.</string>
     <key>NSCameraUsageDescription</key><string>Use your selected camera for a live preview and include it in your recorded AutoDrum videos.</string>

@@ -90,6 +90,7 @@ import Foundation
     }
     var legacy = try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: old))
     legacy.reconcile(all, preferred: 3)
+    precondition(!legacy.autoStyle && legacy.params(nano).autoStyle == ADManual)
     precondition(legacy.drums == 384 && legacy.bpm == 136 && legacy.monitor == 3)
     precondition(legacy.params(nano).clipGuitar == 3 && legacy.amp == AmpSettings())
     precondition(legacy.autoPair && !legacy.hasSections && legacy.params(nano).chorusStyle == -1)
@@ -138,5 +139,28 @@ import Foundation
     s.sections = 3
     precondition(!s.hasSections)
     print("Style IDs, live navigation, automatic pairings, fixed chorus and section settings passed.")
+    precondition(Settings.firstJam.autoStyle && Settings.firstJam.styleRange == .heavyRock)
+    precondition(StyleRange.heavyRock.rawValue == ADHeavyRock && StyleRange.metal.rawValue == ADMetalOnly)
+    precondition(StyleRange.all.rawValue == ADAllStyles)
+    for range in StyleRange.allCases {
+      var jam = saved
+      jam.autoStyle = true
+      jam.styleRange = range
+      let data = try JSONEncoder().encode(jam)
+      var copy = try JSONDecoder().decode(Settings.self, from: data)
+      precondition(copy == jam && !copy.hasSections)
+      let p = copy.params(nano, holdStyle: true)
+      precondition(p.autoStyle == range.rawValue && p.sectionMode == 0 && p.chorusStyle == -1)
+      precondition(p.holdStyle == 1 && copy.params(nano).holdStyle == 0)
+      copy.autoStyle = false
+      precondition(copy.style == saved.style && copy.sections == saved.sections)
+      precondition(copy.params(nano).chorusStyle == ADStyleReverse && copy.params(nano).holdStyle == 0)
+      copy.style = ADStyleChugs
+      precondition(copy.kicksOnly)
+      copy.autoStyle = true
+      precondition(!copy.kicksOnly)
+    }
+    for reason in ADSpaced...ADChops { precondition(styleClue(reason) != styleClue(ADListening)) }
+    print("Auto style ranges, transient hold, manual recovery and legacy defaults passed.")
   }
 }

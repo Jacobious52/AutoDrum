@@ -64,6 +64,30 @@ private struct SectionOptions: View {
   }
 }
 
+struct StyleRangeMenu: View {
+  @ObservedObject var s: Studio
+  var body: some View {
+    Menu {
+      Picker("Auto style range", selection: $s.settings.styleRange) {
+        ForEach(StyleRange.allCases) { range in
+          Text(range.name).tag(range)
+        }
+      }.pickerStyle(.inline)
+    } label: {
+      HStack(spacing: 6) {
+        Image(systemName: "waveform")
+        Text(s.settings.styleRange.name)
+        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+      }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 9).frame(height: 28)
+        .foregroundStyle(Color.signal)
+        .background(Color(0x1d3430), in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+    }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+      .help("Choose which styles Auto can play. Turn off Auto style for manual verse and chorus settings.")
+      .accessibilityLabel("Auto style range").accessibilityValue(s.settings.styleRange.name)
+  }
+}
+
 struct SectionButton: View {
   @ObservedObject var s: Studio
   @LocalState private var open = false

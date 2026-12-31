@@ -1,16 +1,16 @@
 # AutoDrum guide
 
-[Download AutoDrum](https://github.com/Jacobious52/AutoDrum/releases/latest) · [First jam](#first-jam) · [Drum styles](#drum-styles) · [Auto sections](#auto-sections) · [NAM](#nam-amp) · [Nano Cortex](#first-jam-with-nano-cortex) · [Troubleshooting](#playing-and-tuning) · [Video](#record-a-video) · [WAV and MIDI](#record-audio-and-midi) · [Development](#development)
+[Download AutoDrum](https://github.com/Jacobious52/AutoDrum/releases/latest) · [First jam](#first-jam) · [Drum styles](#drum-styles) · [Auto style](#auto-style) · [Auto sections](#auto-sections) · [NAM](#nam-amp) · [Nano Cortex](#first-jam-with-nano-cortex) · [Troubleshooting](#playing-and-tuning) · [Video](#record-a-video) · [WAV and MIDI](#record-audio-and-midi) · [Development](#development)
 
 ## First jam
 
-The [Mac download](https://github.com/Jacobious52/AutoDrum/releases/download/v1.8/AutoDrum-1.8-macOS-universal.dmg) supports Intel and Apple silicon on macOS 14 or newer. Drag **AutoDrum** into **Applications**. See [installation and first launch](README.md#install).
+The [Mac download](https://github.com/Jacobious52/AutoDrum/releases/download/v1.9/AutoDrum-1.9-macOS-universal.dmg) supports Intel and Apple silicon on macOS 14 or newer. Drag **AutoDrum** into **Applications**. See [installation and first launch](README.md#install).
 
 1. Start with your listening volume low. Connect the interface to your Mac. For a guitar plugged straight into the interface choose an instrument or **Hi-Z** input. A pedal or modeller can also feed one input.
 2. Under **Guitar**, choose the interface and the physical input you used. Some drivers also show a name such as *Instrument*. Use a dry signal if available. Heavy compression, distortion and delay on the only input can make pick detection less accurate.
 3. Choose **Drum output** and the channels feeding your headphones or speakers. Start with **Outputs 1–2**. For one speaker you can select a single mono output. Click **Preview** to test the kit and click **End Preview** before playing.
 4. If you already hear the guitar, leave **Guitar monitor → Off**. If the guitar is plugged straight in, turn off direct monitoring on your interface and select **NAM**. Use **Input** to hear an existing pedal sound through the Mac. Input and NAM play through the same output as the drums.
-5. Choose **Groove**, **Half-time** and **Smart**. Press **Start Jam** or **Space** and allow microphone access. macOS uses this permission for audio interfaces. Check that **Input level** moves with your playing and the **Pick** light flashes. Play four to eight steady chugs.
+5. Turn on **Auto style** beside Drummer. Start with **Metal & rock**, **Auto** tempo, **Lock tempo** and **Smart** kicks. Press **Start Jam** or **Space** and allow microphone access. macOS uses this permission for audio interfaces. Check that **Input level** moves with your playing and the **Pick** light flashes. Repeat the riff for a bar or two.
 6. Once the tempo locks, let notes ring or pause for a beat. **R** resets the downbeat. **Space** stops the kit and releases the inputs.
 
 ### Interfaces and external effects
@@ -46,7 +46,7 @@ This version has one stock model with three cabinet filters. It does not load ex
 1. Plug your guitar into the pedal's instrument input and connect the pedal to the Mac by USB. Leave the Nano's usual guitar monitoring on.
 2. Select **Nano Cortex → Dry Input 1** under Guitar. Keep **Guitar monitor → Off** so you hear only the pedal's guitar tone.
 3. Set **Drum output → Nano Cortex**. Start with the physical listening volume low. Click a drum to test a single hit or press **Preview** to hear a sample groove. Stop Preview before starting live input.
-4. For a heavy backbeat, select **Groove → Half-time** with **Lock tempo** on. Press **Start Jam** or **Space**. Allow microphone access if prompted. macOS uses this permission for USB audio interfaces too. Start with four to eight even chugs.
+4. For automatic changes, try **Auto style → Metal & rock** with **Lock tempo** on. For a specific heavy backbeat, choose **Groove** manually and **Half-time** tempo. Press **Start Jam** or **Space**. Allow microphone access if prompted. macOS uses this permission for USB audio interfaces too. Start with four to eight even chugs.
 5. When the header shows **Tempo locked**, try a lead on the same low string. Let the notes ring and watch **Smart** switch to **Lead** as the kick makes space. Go back to palm mutes to bring the double pedal back in. The snare keeps time throughout.
 6. Press **R** to learn a new groove. **Space** stops the kit and closes the input.
 
@@ -83,6 +83,8 @@ See [Neural DSP’s manual](https://neuraldsp.com/manual/nano-cortex) for Captur
 | Half or double tempo, or unexpected accents | Click **÷2** or **×2** to correct the speed and hold it in Fixed. Use **T** to tap a different tempo. If the downbeat is wrong, press **R** and come back in on beat one. |
 | Drums keep going after you finish | Press **Space** to stop. In Auto or Half-time, turn **Lock tempo** off to have silence reset the kit automatically. |
 | No click before the first note | Choose **Fixed**, enable **Click until first pick**, check **Mixer → Metronome** and **Drum level**, then press **Start Jam**. Preview skips the click. |
+| Style keeps changing when you want one groove | Press **H** to hold the current style. Smart still follows the guitar. Click the style name to choose a specific part. |
+| Can't find Auto sections | Turn off **Auto style** beside Drummer. Your previous verse and chorus settings return. |
 | Audible lag | Use one interface for both devices. Try 64 samples in **Audio settings → Buffer & MIDI**. A smaller buffer reduces one source of delay. Actual latency also depends on converters and drivers. |
 | Pops, dropouts or a warning triangle | Stop and try a 256-sample buffer or A2 Lite. With Device default selected the app leaves the buffer untouched. |
 | Interface disconnected | Reconnect, check both device names and restart the jam. The app stops on disconnect. |
@@ -103,9 +105,29 @@ The same guitar strokes can fit two speeds. **÷2** and **×2** halve or double 
 
 ## Drum styles
 
-Click the current style under **Drummer**. The small bars show the first bar of the kick part, grouped by beat. Click **Preview** to listen, then try another style. **Set BPM** switches to Fixed at the style’s suggested speed. Simply choosing a style leaves the tempo alone.
+### Auto style
 
-<img src="docs/Styles.png" width="538" alt="Style browser with Gallop selected and a chart of the opening kick pattern for each style">
+Press **A** or click **Auto style** beside **Drummer**. This is on for a first installation. An upgrade keeps your existing arrangement. Choose a range above the kit or in the style browser.
+
+| Range | What the drummer can play |
+| --- | --- |
+| **Metal & rock** | The eight metal styles plus Classic rock, Hard rock and Punk. This is the default range. |
+| **Metal only** | Metalcore, Breakdown, Groove, British metal, Gallop, Reverse gallop, Thrash and Blast beat. |
+| **All styles** | Adds New wave, Funk, Blues shuffle and Reggae to Metal & rock. Kicks only always requires a manual choice. |
+
+Press **Start Jam** and repeat a riff. The drummer uses your opening strokes while learning the tempo. When the pattern is unclear it starts with Groove. **Preview** also plays Groove because it has no guitar input.
+
+Try separated palm mutes, switch to long–short–short picking, reverse it and let a few chords ring. The line below the style name tells you what the drummer heard. “Hearing…” is a possible change. Auto checks the end of the bar before it commits. A clear pattern can change the part after one bar. More ambiguous changes, Thrash and Blast beat need repeated evidence.
+
+**H** holds the current style until you resume, change the range, restart with **R** or stop. **Lock tempo** holds the pulse, so you can change styles without changing speed. Each groove still has its own snare placement. For instance, Breakdown puts the snare on beat three. With **Smart**, a returning chug run can bring the foot back before the hands change on beat one.
+
+Auto listens to attack spacing, sustain and low-frequency energy from the selected guitar input before NAM. It does not look up songs. Short leads can resemble mutes and loose strums can hide a gallop. A dry signal and a few beats of repetition help. If a riff starts entirely offbeat or uses equal triplets, set **Fixed** with the click to give the drummer a downbeat.
+
+### Choose a style
+
+Click the style or **Waiting for guitar** under **Drummer**. The small bars show the first bar of the kick part, grouped by beat. Selecting a row or pressing **[** or **]** returns to manual control. Click **Preview** to listen, then try another style. **Set BPM** switches to Fixed at the style’s suggested speed. Simply choosing a style leaves the tempo alone.
+
+<img src="docs/Styles.png" width="538" alt="Style browser with Auto style, a range selector and the opening kick pattern for each style">
 
 | For this feel | Try |
 | --- | --- |
@@ -118,6 +140,8 @@ Click the current style under **Drummer**. The small bars show the first bar of 
 In a jam, change styles with **[** and **]** or click one in the browser. The last choice before beat one wins. Choose the playing style again to cancel. The shortcut skips **Kicks only** during a jam because that mode resets the clock. In Preview the chosen style starts immediately. For a quick listen without the app, [download the interactive sampler](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-styles.html) and open the file in a browser.
 
 ### Auto sections
+
+Turn off **Auto style** to use a specific verse and chorus. Switching Auto style back on parks this pair and the section length until you return to manual control.
 
 Click **Auto sections** above the kit. This feature starts off. Choose a verse under **Drummer** and leave the chorus on **Auto** to use its partner. For example, **British metal → Gallop**, **Gallop → Reverse gallop** and **Classic rock → Hard rock**. Blues shuffle and Reggae keep their distinctive pulse. Pick a specific chorus to keep it when changing the verse. **Same style** opens up the cymbals and accents without replacing the groove.
 
@@ -220,9 +244,9 @@ To replay a dry take with Auto, Smart, Groove and Listen, use
 make replay TAKE="/absolute/path/to/Guitar.wav" REPLAY_ARGS="-40 140 1 4 0 1 -1"
 ```
 
-Arguments are threshold in dB, reference BPM, kick mode, verse style, tempo mode, section mode and chorus style. The last three numbers above select Auto, Listen and Same style. See the IDs in [Jam.hpp](Sources/Jam.hpp) and [Bridge.h](Sources/Bridge.h). Output includes the first tempo decision, playing changes and the beat of each section switch.
+Arguments are threshold in dB, reference BPM, kick mode, verse style, tempo mode, section mode, chorus style and an optional Auto style range. The last three numbers above select Auto tempo, Listen and Same style. Add a final `1` for Metal & rock, `2` for All styles or `3` for Metal only. For example, `REPLAY_ARGS="-40 140 1 4 0 0 -1 1"` selects Auto tempo, Smart and Metal & rock. See [Bridge.h](Sources/Bridge.h) for the style and reason IDs. Output includes tempo decisions, playing changes and the position of each style switch.
 
-Quit the app before rebuilding. `make` packages and ad-hoc signs the bundle for local use. macOS can ask for microphone or camera access again after a rebuild. `make check` tests the detector, clock, sampler, device selection, split audio, NAM, takes and video sources without opening audio devices. See [1.8 test results](TESTING.md). `make devices` lists visible hardware and tests silent output for one second, preferring the Nano. It does not open input. Tests write under `.build/`.
+Quit the app before rebuilding. `make` packages and ad-hoc signs the bundle for local use. macOS can ask for microphone or camera access again after a rebuild. `make check` tests the detector, clock, sampler, device selection, split audio, NAM, takes and video sources without opening audio devices. See [1.9 test results](TESTING.md). `make devices` lists visible hardware and tests silent output for one second, preferring the Nano. It does not open input. Tests write under `.build/`.
 
 `make package` creates an ad-hoc signed universal DMG and ZIP in a fresh folder under `.build`. Both Intel and Apple silicon SDK support are needed. It leaves the running app alone.
 
@@ -254,12 +278,16 @@ make check-pulse
 make check-pulse DI_ARGS="--extended"
 make check-sections
 make check-sections DI_ARGS="--extended"
+make check-styles
+make check-styles DI_ARGS="--extended"
 make check-low
 make check-low DI_ARGS="--groove"
 make check-low DI_ARGS="--thrash"
 ```
 
 The first command runs both sets of recordings and 96 timed riffs. Use `DI_ARGS="--split val"` or `DI_ARGS="--split test"` for a single partition. The sweep reuses the test recordings for 108 more combinations of tempo, gain and picking. The take option adds five playback gains to a local file, leaving it untouched. The detailed results in `.build/di/results-*.json` contain measurements only. Use `--report` to choose a different file or `DI_PYTHON` to select a different interpreter.
+
+`make check-styles` exercises both gallop directions with Auto and Fixed tempo, checks low-string leads with Smart and Band, and compares the same exercise in two ranges. The native `make auto-style` test covers all 15 playable styles without external recordings.
 
 `make check-smart` tests chug → lead → chug transitions with Metalcore in locked Half-time and Fixed. The `--groove` version uses Groove, Auto, Lock tempo, 66% Intensity, 66% Fills and 31% Humanize. Both check backbeat spacing, unwanted rapid doubles, lead activity, false switches on single accents and return kicks. Use `--quick` to skip the 113 longer improvisations. Reports are in `.build/di/smart-*.json`. The native `make smart` test requires no external recordings.
 

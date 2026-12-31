@@ -158,20 +158,20 @@ struct HelpView: View {
           : "Select your interface and the input you plugged into. Choose the output feeding your headphones or speakers. Already hear your guitar? Leave monitor Off. Plugged straight in? Turn off direct monitoring and choose NAM."
       )
       row(
-        "2   Try a style",
-        "Start at low volume. Click the style under Drummer, then Preview. Use [ and ] to compare. Smart follows chugs. Band plays the written kicks. Adjust Threshold left for soft picks or right for noise."
+        "2   Let your guitar pick the drums   ·   A",
+        "Start at low volume. Turn on Auto style and choose a range above the kit. Play a repeating riff, then try a gallop or open chords. Styles change on beat one. Press H to hold or resume."
       )
       row(
         "3   Lock in a groove   ·   Space",
-        "Start Jam with Auto and Smart. Play a repeating riff. Lock tempo keeps time through rests. Use ÷2 or ×2 to correct the tempo, R to restart or Space to stop."
+        "Try Auto tempo, Lock tempo and Smart. The groove continues through rests. Adjust Threshold left for soft picks or right for noise. Use ÷2 or ×2 to correct the tempo, R to restart or Space to stop."
       )
       row(
         "4   Play to a click",
         "Select Fixed, set BPM or tap T, then Start Jam. Your first pick replaces the click with drums. Press R to restart the click."
       )
       row(
-        "5   Switch sections hands-free",
-        "Smart reacts to mutes and ringing chords. For bigger changes, choose Auto sections → Listen. Play a riff, open up for the chorus and return to the riff. Press F to cue a fill."
+        "5   Choose your own styles",
+        "Turn off Auto style for manual control. Use [ and ] to compare styles or set a verse and chorus under Auto sections. Smart responds to your picks. Band plays the written kicks. Press F to cue a fill."
       )
       row(
         "6   Record audio or video",
