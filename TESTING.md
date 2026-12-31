@@ -1,25 +1,44 @@
-# AutoDrum 1.7 checks
+# AutoDrum 1.8 checks
 
-The [23-second demo](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-demo.mp4) shows Listen using British metal, the automatic Gallop pairing and Band kicks at 94 BPM. A simulated interface feeds nine bars of [unfa’s CC0 drop-D guitar recording](https://freesound.org/people/unfa/sounds/182803/) into the audio callback at 48 kHz. A waveform and the current section occupy the webcam position. The amp is the full Boosted 5153 with the 4×12 Dual mic response. The video mix uses −6 dB for NAM and −4 dB for drums.
+The [23-second demo from 1.7](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-demo.mp4) shows Listen using British metal, the automatic Gallop pairing and Band kicks at 94 BPM. A simulated interface feeds nine bars of [unfa’s CC0 drop-D guitar recording](https://freesound.org/people/unfa/sounds/182803/) into the audio callback at 48 kHz. A waveform and the current section occupy the webcam position. The amp is the full Boosted 5153 with the 4×12 Dual mic response. The video mix uses −6 dB for NAM and −4 dB for drums.
 
 The excerpt starts 193.465 seconds into the take. It has short fades, a base peak of 0.165 and a 2.32× gain increase over bars four through six. The detector receives no section markers. It switches on bar five (10.2 seconds) and returns on bar eight (17.9 seconds). The same excerpt at constant gain stayed in the verse. Hear the amp separately in the earlier [dry and 5153 comparison](https://github.com/Jacobious52/AutoDrum/releases/download/v1.6/AutoDrum-1.6-dry-then-5153.m4a).
+
+## Automatic tempo
+
+The [opening riff test](Tools/check_pulse.py) builds three bars from individual dry guitar notes. Each run varies timing and accents, and some add an extra contact after a pick. The two sets cover 79–210 BPM with separate tempos, rhythmic patterns and random seeds. Auto starts with the same 140 BPM reference for every case. Each case gets one chance to lock. Half or double the target tempo counts as a miss.
+
+| Engine and test set | Within 4% of target | More than 30% fast | Still learning after three bars | Median wait from first pick to lock |
+| --- | --- | --- | --- | --- |
+| 1.7, standard | 182 / 504 | 221 | 0 | 1.53 s |
+| 1.8, standard | 434 / 504 | 28 | 17 | 3.41 s |
+| 1.7, extended | 193 / 504 | 201 | 0 | 1.55 s |
+| 1.8, extended | 423 / 504 | 14 | 20 | 3.37 s |
+
+The extra time lets Auto check for a repeating phrase before committing to a backbeat. The median includes only cases that locked. The kick can follow picks while the snare is still waiting. This comparison tests controlled edits. Live results depend on the opening riff and the pulse the player intends.
+
+The [clock tests](Tests/Groove.cpp) include sparse openings, the click, holds and resets. In a separate app test with simulated input, **÷2** took a 120 BPM lock to 60 BPM and **×2** returned it to 120. The clock continued in Fixed without another count-in.
 
 ## Styles and sections
 
 The [native style tests](Tests/Styles.cpp) exercise the same clock, detector and MIDI events used in the app. They check all 16 Preview parts at 44.1, 48 and 96 kHz, including individual kicks, snare accents, shuffle timing after a tempo edit, and rests on beat one. Other cases cover the four kick settings, switching styles on a downbeat, cancelling a cue, manual fills, count-in, alternating 4/8/16-bar sections and reversing a gallop at constant level. A half-time test learns 68 BPM from evenly spaced attacks and checks the snare spacing within 1.1 samples through two changes of style and a silent bar. These timing tests turn Humanize off.
 
-The [Listen checks](Tools/check_sections.py) use guitar recordings with known edits at a supplied tempo. The first group repeats seven one-bar excerpts and 24 riffs built from isolated guitar notes. A 7.2 dB lift on bars four through six triggered the chorus at bar five and the return at bar eight on all 31. The corresponding 31 controls with an isolated accent and a full bar of silence stayed in the verse.
+Smart also responds with Auto sections off. The tests check the cymbal response to repeated offbeats, muted and open playing, the backbeat during rests, and manual fills. Listen can use the opening picks before tempo lock, then hand over on beat three of a clear phrase change. A separate test checks that a half-time snare survives the handover.
 
-Another group assembles nine bars with different pick timing and note levels in each part. The middle three bars change level, density, gallop direction or chord sustain. The following counts require **both** changes on the intended downbeats. The controls keep steady picking or introduce spaces and tied notes.
+The [Listen checks](Tools/check_sections.py) use guitar recordings with known edits at a supplied tempo. The first group repeats seven one-bar excerpts and 24 riffs built from isolated guitar notes. A 7.2 dB lift on bars four through six brought in the chorus by bar five and returned to the verse by bar eight on all 31. The corresponding 31 controls with an isolated accent and a full bar of silence stayed in the verse.
+
+Another group assembles nine bars with different pick timing and note levels in each part. The middle three bars change level, density, gallop direction or chord sustain. The following counts require the correct part on **all nine downbeats**. The controls keep steady picking or introduce spaces and tied notes.
 
 | Playback test | Both changes on time | Controls stayed in verse |
 | --- | --- | --- |
-| 90, 120, 150 and 180 BPM | 278 / 280 | 80 / 80 |
-| Additional timing offsets at 85, 108, 137, 164, 178 and 195 BPM | 566 / 588 | 168 / 168 |
+| 90, 120, 150 and 180 BPM | 280 / 280 | 80 / 80 |
+| Additional timing offsets at 85, 108, 137, 164, 178 and 195 BPM | 578 / 588 | 168 / 168 |
+
+All 588 extended edits eventually switched and returned. In the solo controls a moving, repeated or descending line followed four bars of muted playing. The verse held on every beat in 90 of 90 standard cases and 313 of 324 extended cases. The extended set includes very slow notes and lines in time with the quarter-note pulse. A low lead can still resemble strummed chords. Leave Auto sections off to keep the same part while Smart follows the guitar.
 
 These numbers measure controlled edits with specific samples. The detector infers changes from level, sustain and repeating strokes. It has no knowledge of the structure of a particular song. Fast runs and uneven gallops can bring in a part early, delay it or miss it. Select a bar count for deterministic changes. See the [fixture setup and commands](GUIDE.md#optional-real-guitar-tests).
 
-The [offline style browser](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-styles.html) uses eight-bar Preview renders from the engine at the suggested tempos. Its charts follow the same drum events. The exported previews are matched to about −20.5 LUFS for comparison. The app keeps the dynamics of each style. The [short sampler](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-grooves.m4a) plays two bars of each new part.
+The [1.7 offline style browser](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-styles.html) uses eight-bar Preview renders from the engine at the suggested tempos. Its charts follow the same drum events. The exported previews are matched to about −20.5 LUFS for comparison. The app keeps the dynamics of each style. The [short sampler](https://github.com/Jacobious52/AutoDrum/releases/download/v1.7/AutoDrum-1.7-grooves.m4a) plays two bars of each new part.
 
 ## Audio paths
 
@@ -49,4 +68,4 @@ Timed riffs use edited single notes. Gain changes, ringing chords and playing th
 
 Run `make check-clip-rates` on a Mac with Python 3 and FFmpeg. The encoder fixture tests six interface rates from 44.1 to 192 kHz. It simulates a delayed camera, a dropped exposure, a 44.1 kHz voice mic arriving 420 ms late and separate stereo audio cues. All six encoded files passed. The largest decoded cue offset in the fixture was under 0.12 ms. This measures software timing and excludes physical camera, microphone and interface latency.
 
-A separate app exercise used a simulated interface, camera card and voice tone. It checked full-window capture, voice mute and resume, app-only recording, native playback and stopping a recording without stopping an existing jam. The video tap tests check the audible section and style on both sides of a change. The app reported zero lost audio samples in the demo. The release clip has a short fade at the end and 690 H.264 frames at 1920 × 1080. Both tracks run for 23 seconds. These checks do not measure a physical guitar rig or webcam.
+A separate app exercise used a simulated interface, camera card and voice tone. It checked full-window capture, voice mute and resume, app-only recording, native playback and stopping a recording without stopping an existing jam. The video tap tests check the audible section and style on both sides of a change. The app reported zero lost audio samples when repeating the demo in 1.8. The original 1.7 demo has a short fade at the end and 690 H.264 frames at 1920 × 1080. Both tracks run for 23 seconds. These checks do not measure a physical guitar rig or webcam.

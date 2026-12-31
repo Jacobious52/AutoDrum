@@ -10,7 +10,7 @@ namespace {
 struct Run final : Observer {
     Jam jam;
     ADParams p = defaults;
-    double sr, onset = -100;
+    double sr, onset = -100, level = .16;
     bool ring = false;
     std::vector<Hit> events;
     std::vector<double> picks, clicks;
@@ -41,7 +41,7 @@ struct Run final : Observer {
             double t = time(), dt = t - onset;
             float x = 0;
             if (dt < (ring ? 3.5 : .13))
-                x = .16 * (std::sin(2 * M_PI * 71 * dt) * std::exp(-(ring ? .4 : 32) * dt) +
+                x = level * (std::sin(2 * M_PI * 71 * dt) * std::exp(-(ring ? .4 : 32) * dt) +
                            .28 * std::cos(2 * M_PI * 1487 * dt) * std::exp(-280 * dt));
             float l, r, dl, dr;
             auto previous = jam.view.picks;
@@ -195,6 +195,70 @@ void softFirstPick() {
         }
     }
     puts("A late or early first pick kept beat one aligned to the steady chugs.");
+}
+
+// Exercise the signal path as well as the onset-only estimator. All cases
+// start with the same neutral reference, without a metronome or MIDI.
+void liveOpenings(int rate) {
+    for (double bpm : {86., 92., 123., 174., 188.}) {
+        Run a(rate);
+        a.jam.set(a.p);
+        for (int i = 0; i < 8; ++i)
+            a.pickAt(.1 + 30 * i / bpm);
+        a.until(.1 + 30 * 8 / bpm);
+        assert(a.jam.view.phase == Locked && std::abs(a.jam.view.bpm - bpm) < .5);
+    }
+    constexpr int noiseMs[] = {0, 13, -13, 21, -9, -18, 19, 10, -19, -7, 25, -8, 19, 24, 10, -12};
+    struct Case { int tempo; unsigned mask; };
+    for (auto [bpm, mask] : {Case{88, 0x5551}, Case{94, 0x5d55}, Case{134, 0x534b}, Case{184, 0x5d97}}) {
+        Run a(rate);
+        a.p.sectionMode = 1;
+        a.jam.set(a.p);
+        for (int i = 0; i < 48; ++i) {
+            if (!(mask & (1 << (i % 16)))) continue;
+            double time = .12 + 15. * i / bpm + .001 * noiseMs[(i + 5 * (i / 16)) % 16];
+            a.pickAt(time);
+            a.level = i % 4 == 0 ? .16 : .11;
+        }
+        a.until(.12 + 720. / bpm);
+        assert(a.jam.view.phase == Locked && a.jam.view.learned);
+        assert(std::abs(a.jam.view.bpm - bpm) <= 2);
+    }
+    // Allow an entire beat of silence between the opening strokes.
+    Run sparse(rate);
+    sparse.p.bpm = 90;
+    sparse.jam.set(sparse.p);
+    for (int i = 0; i < 5; ++i) sparse.pickAt(.1 + i * (120. / 90));
+    sparse.until(6);
+    assert(sparse.jam.view.phase == Locked && std::abs(sparse.jam.view.bpm - 90) < .1);
+    printf("Live openings at %d Hz passed, including gaps, offbeats and fast runs.\n", rate);
+}
+
+void scaleTempo() {
+    Run a;
+    a.p.sectionMode = 1;
+    a.jam.set(a.p);
+    for (int i = 0; i < 20; ++i) a.pickAt(.1 + .25 * i);
+    a.until(5.23);
+    auto &v = a.jam.view;
+    assert(v.phase == Locked && std::abs(v.bpm - 120) < .1 && v.learned);
+    a.p.tempoMode = FixedTempo;
+    for (int bpm : {60, 120}) {
+        const int bar = v.bar;
+        const double phase = v.progress;
+        a.p.bpm = bpm;
+        a.jam.set(a.p);
+        assert(v.bpm == bpm && v.phase == Fixed && v.bar == bar && v.progress == phase);
+        const double time = a.time();
+        a.until(time + 240. / bpm);
+        assert(v.bar == bar + 1 && v.learned && a.clicks.empty());
+        assert(std::abs(v.progress - phase) < .0001);
+        int count = 0;
+        for (auto h : a.backbeats())
+            if (h.frame >= time * a.sr) ++count;
+        assert(count == 2);
+    }
+    puts("Halving and doubling kept the verse and beat, with no click or extra snare.");
 }
 
 void fixed(int rate, float tempo, double offset) {
@@ -368,6 +432,8 @@ int main() {
     openings();
     ambiguousOpening();
     softFirstPick();
+    for (int rate : {44100, 48000, 96000}) liveOpenings(rate);
+    scaleTempo();
     locked(44100, 60, HalfTime);
     locked(48000, 68, HalfTime);
     locked(96000, 137, AutoTempo);

@@ -10,6 +10,7 @@ enum {
     ADStyleChugs, ADStyleBritish, ADStyleGallop, ADStyleReverse, ADStyleRock, ADStyleHardRock,
     ADStylePunk, ADStyleNewWave, ADStyleFunk, ADStyleShuffle, ADStyleReggae, ADStyleCount
 };
+enum { ADFeelRiff = 0, ADFeelMuted, ADFeelOpen, ADFeelSpace };
 
 typedef struct {
     int style;     // ADStyle IDs above
@@ -33,7 +34,7 @@ typedef struct {
 
 typedef struct {
     float input, output, tempo, progress, wet, drums;
-    int status, beat, bar, lead, style, fillQueued;
+    int status, beat, bar, lead, style, fillQueued, feel;
     int section, sectionBars, sectionQueued, learned; // 0 off, 1 verse, 2 chorus
     uint32_t picks, hits[11], callbacks, errors;
     uint32_t frames, rate, dropped;
@@ -46,7 +47,7 @@ typedef struct {
 typedef struct {
     uint64_t hostEnd, first;
     uint32_t count, hits[11];
-    int style, pedal, bar, status, lead, section;
+    int style, pedal, bar, status, lead, section, feel;
     float tempo, progress, wetPeak;
     float samples[AD_CLIP_FRAMES * 2];
 } ADClipBlock;

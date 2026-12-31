@@ -14,6 +14,7 @@ struct Display: Equatable {
   var lead = false, fillQueued = false
   var style = 0
   var section = 0, sectionBars = 0
+  var feel = ADFeelRiff
   var sectionQueued = false, learned = false
   var flashes = Array(repeating: 0.0, count: 11)
   var counts = Array(repeating: UInt32(0), count: 11)
@@ -107,6 +108,26 @@ struct Display: Equatable {
   var busy: Bool { mode == .live || mode == .preview }
   var playing: Bool { mode == .live }
   var currentBPM: Double { meters.tempo > 0 ? meters.tempo : settings.referenceBPM }
+  var tempoToScale: Double { settings.fixed ? settings.bpm : currentBPM }
+  func scaleTempo(_ factor: Double) {
+    let target = tempoToScale * factor
+    guard (37.5...260).contains(target) else { return }
+    taps.removeAll()
+    setTempo(target, exact: true)
+    if playing {
+      let value = target.formatted(.number.precision(.fractionLength(0...1)))
+      message("Holding \(value) BPM · Fixed")
+    }
+  }
+  var playingFeel: String {
+    if meters.feel == ADFeelSpace { return "Rest · Keeping time" }
+    if meters.lead { return "Lead · Holding the groove" }
+    switch meters.feel {
+    case ADFeelMuted: return "Muted · Tight groove"
+    case ADFeelOpen: return "Open · Ringing chords"
+    default: return audibleStyle.followsPart ? "Riff · Matching accents" : "Riff · Following picks"
+    }
+  }
   var displayBPM: Int { Int(currentBPM.rounded()) }
   var tempoText: String {
     let showFraction = meters.phase == 5 || settings.fixed
@@ -186,7 +207,7 @@ struct Display: Equatable {
         }
         return "Play a riff to start the drums"
       }
-      if meters.phase == 1 { return "Keep picking evenly to set the pulse" }
+      if meters.phase == 1 { return "Keep playing · Listening for the repeating pulse" }
       if meters.phase == 5 || meters.phase == 3 {
         return "\(meters.picks) picks  ·  \(meters.kicks) kicks  ·  Space to stop"
       }
@@ -343,6 +364,7 @@ struct Display: Equatable {
     m.sectionBars = Int(s.sectionBars)
     m.sectionQueued = s.sectionQueued != 0
     m.learned = s.learned != 0
+    m.feel = Int(s.feel)
     let slots = Double(4 * DrumStyle.lookup(m.style).pulses)
     m.progress = floor(Double(s.progress) * slots) / slots
     m.beat = Int(s.beat)

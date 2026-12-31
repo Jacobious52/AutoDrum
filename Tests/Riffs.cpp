@@ -54,10 +54,12 @@ static void tempo() {
     for (int pattern : {0x1111, 0x5555, 0xffff, 0xdddd, 0x250d, 0x5101, 0x4949}) {
         for (int bpm : {85, 96, 110, 120, 130, 140, 148, 160, 180, 200, 215}) {
             Tracker tracker;
-            for (int i = 0; i < 64; i++)
-                if (pattern & (1 << (i % 16)))
-                    tracker.pick(i * 15. / bpm + jitter(rng), 140);
-            auto x = tracker.estimate;
+            double x = 0;
+            for (int i = 0; i < 64; i++) {
+                if (!(pattern & (1 << (i % 16)))) continue;
+                tracker.remember(i * 15. / bpm + jitter(rng));
+                if (!x) x = tracker.acquire(140).tempo;
+            }
             if (std::min({std::abs(x - bpm), std::abs(2 * x - bpm), std::abs(x * .5 - bpm)}) <= 3)
                 ++passed;
             ++total;

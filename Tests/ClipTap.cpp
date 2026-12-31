@@ -84,6 +84,18 @@ int main() {
         assert(b.style == (chorus ? British : Shuffle));
     }
     tap->stop();
+    // The clip overlay uses audio-block timing, independent of the UI.
+    tap->start(0, 1);
+    song.pedal = Smart;
+    for (int feel : {ADFeelMuted, ADFeelOpen, ADFeelSpace, ADFeelRiff}) {
+        jam.view.feel = feel;
+        assert(tap->begin());
+        tap->append(0, 0, 0, 0);
+        tap->flush(0, jam.view, song);
+        tap->end();
+        assert(tap->read(b) && b.pedal == Smart && b.feel == feel);
+    }
+    tap->stop();
     // A stalled video writer never waits on the audio thread.
     tap->start(1, 1);
     assert(tap->begin());

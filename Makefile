@@ -70,9 +70,10 @@ pulse: .build/Jam.o
 	clang++ $(FLAGS) Tests/Pulse.cpp .build/Jam.o -o .build/pulse
 	.build/pulse
 
+REPLAY_ARGS ?= -40 140 1 4 2 0 -1
 replay: .build/Jam.o
 	clang++ $(FLAGS) Tests/Replay.cpp .build/Jam.o -o .build/replay
-	.build/replay "$(TAKE)" -40 140 1 4 2
+	.build/replay "$(TAKE)" $(REPLAY_ARGS)
 
 .PHONY: mix
 mix: .build/Jam.o
@@ -81,7 +82,7 @@ mix: .build/Jam.o
 
 # Optional real-guitar tests. fetch-di downloads additional test fixtures.
 DI_PYTHON ?= .build/di/env/bin/python
-.PHONY: fetch-di check-di check-smart check-sections
+.PHONY: fetch-di check-di check-smart check-sections check-pulse
 fetch-di:
 	python3 Tools/fetch_di.py
 
@@ -97,6 +98,9 @@ check-smart: .build/di/engine.dylib
 
 check-sections: .build/di/engine.dylib
 	$(DI_PYTHON) Tools/check_sections.py $(DI_ARGS)
+
+check-pulse: .build/di/engine.dylib
+	$(DI_PYTHON) Tools/check_pulse.py $(DI_ARGS)
 
 .PHONY: check-low clip-tap
 check-low: .build/di/engine.dylib

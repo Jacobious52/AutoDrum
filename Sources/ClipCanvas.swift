@@ -9,6 +9,7 @@ struct ClipStage {
   var time = 0.0, tempo = 0.0, progress = 0.0
   var style = 0, pedal = 1, bar = 0, status = 0
   var section = 0
+  var feel = ADFeelRiff
   var lead = false
   var strikes = [Double](repeating: -.infinity, count: 11)
 
@@ -37,12 +38,14 @@ struct StageHistory {
       }
     }
     if !change && !frames.isEmpty && end - state.time < 1.0 / 120
-        && state.section == block.section && state.style == block.style { return }
+        && state.section == block.section && state.style == block.style
+        && state.feel == block.feel && state.lead == (block.lead != 0) { return }
     state.time = end
     state.tempo = Double(block.tempo)
     state.progress = Double(block.progress)
     state.style = Int(block.style)
     state.section = Int(block.section)
+    state.feel = Int(block.feel)
     state.pedal = Int(block.pedal)
     state.lead = block.lead != 0
     state.bar = Int(block.bar)
@@ -107,9 +110,12 @@ final class ClipCanvas {
     let title = label("Auto", 25, 444, 30, paper, bold: true)
     label("Drum", 25 + title, 444, 30, ember, bold: true)
     let style = DrumStyle.lookup(state.style)
-    let phrase = state.lead ? "Lead" : state.pedal == 1 ? "Smart" : state.pedal == 0 ? "Follow"
+    let touch = state.feel == ADFeelOpen ? "Open" : state.feel == ADFeelMuted ? "Muted" :
+      state.feel == ADFeelSpace ? "Rest" : "Smart"
+    let solo = state.lead && state.feel != ADFeelSpace
+    let phrase = solo ? "Lead" : state.pedal == 1 ? touch : state.pedal == 0 ? "Follow"
       : state.pedal == 3 ? "Band" : "16ths"
-    label(style.name + "  /  " + phrase, 26, 415, 22, state.lead ? mint : grey)
+    label(style.name + "  /  " + phrase, 26, 415, 22, solo ? mint : grey)
     if state.tempo > 0 {
       label(String(format: "%.0f", state.tempo), 398, 443, 34, paper, bold: true, right: true)
       label("BPM", 455, 444, 20, grey, bold: true, right: true)

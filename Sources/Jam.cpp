@@ -540,81 +540,10 @@ void Tracker::remember(double sec) {
     at[count++] = sec;
 }
 
-// Compare plausible tempos against recent inter-onset intervals, including
-// pairs spanning rests. Bias towards the selected pulse in half/double ties.
-void Tracker::pick(double sec, double hint) {
-    remember(sec);
-    if (count < 3 || size > 0)
-        return;
-    double best = -1, chosen = hint;
-    int begin = std::max(0, count - 11);
-    for (int candidate = 75; candidate <= 220; ++candidate) {
-        double fit = 0, weight = 0;
-        for (int i = count - 1; i > begin; --i) {
-            if (sec - at[i] > 3.2)
-                break;
-            for (int j = i - 1; j >= begin && i - j <= 4; --j) {
-                double delta = at[i] - at[j];
-                double u = delta * candidate / 15;
-                int k = std::max(1, int(u + .5));
-                // Sixteenths, eighths and quarters anchor a straight feel.
-                // Allow triplet runs when they line up over longer spans.
-                double err = (u - k) / (.00090 * candidate + .009 * k);
-                double weightStraight = (i - j == 1 && k > 2 && (k & (k - 1))) ? .9 : 1.;
-                double score = weightStraight / (1 + err * err);
-                double trip = u * .75;
-                double te = (trip - std::max(1, int(trip + .5))) / (.00073 * candidate);
-                score = std::max(score, .70 / (1 + te * te));
-                double w = 1 / ((i - j) * (1 + .36 * (count - 1 - i)));
-                fit += score * w;
-                weight += w;
-            }
-        }
-        if (weight == 0)
-            continue;
-        double bias = std::abs(std::log2(candidate / hint));
-        double result = fit / weight - .135 * bias;
-        if (estimate > 0)
-            result -= .052 * std::min(1., std::abs(candidate - estimate) / 8);
-        if (result > best) {
-            best = result;
-            chosen = candidate;
-        }
-    }
-    if (count <= 6) {
-        // The first strokes of an even riff are more useful as one span
-        // than as individual tempo votes (a rushed second note is common).
-        double mean = (sec - at[0]) / (count - 1);
-        double deviation = 0;
-        for (int i = 1; i < count; ++i)
-            deviation = std::max(deviation, std::abs((at[i] - at[i-1]) / mean - 1));
-        if (deviation < .22) {
-            double distance = 1e9;
-            for (int multiple : {1, 2, 4, 8}) {
-                double candidate = multiple * 15 / mean;
-                if (candidate < 74.5 || candidate > 220.5)
-                    continue;
-                double bias = std::abs(std::log2(candidate / hint));
-                if (bias < distance) {
-                    chosen = candidate;
-                    distance = bias;
-                }
-            }
-            if (distance < 1e9)
-                best = std::max(best, .62);
-        }
-    }
-    if (best > .36 || estimate == 0) {
-        estimate = chosen;
-        confidence = best > .55 ? 2 : 1;
-    } else
-        confidence = 0;
-}
-
-// A locked clock gets one estimate, so fit the whole opening phrase.
+// Fit the pulse to the opening phrase before starting either clock.
 // Try different numbers of sixteenths between the first and last strokes.
 // Unlike averaging adjacent intervals, this also fits a missed or tied note.
-Tracker::Pulse Tracker::acquire(double hint) const {
+Tracker::Pulse Tracker::acquire(double hint, const Opening *opening, bool halfTime) const {
     if (count < 4 || at[count - 1] - at[0] < .26)
         return {};
     struct Candidate {
@@ -634,6 +563,7 @@ Tracker::Pulse Tracker::acquire(double hint) const {
             if (tick < .063 || tick > .216)
                 continue;
             int prev = 0, mostCommon = 0, frequencies[32]{};
+            bool even = true;
             double sx = 0, sy = 0, sxx = 0, sxy = 0, syy = 0, unusual = 0;
             for (int i = skip + 1; i < count; ++i) {
                 const double y = at[i] - first;
@@ -644,6 +574,7 @@ Tracker::Pulse Tracker::acquire(double hint) const {
                     break;
                 }
                 prev = x;
+                even &= (gap % 2 == 0);
                 // In a slow opening, prefer whole beats and eighths to
                 // several long, odd sixteenth rests. A chord held for three
                 // beats is as useful for finding time as a two-beat one.
@@ -660,6 +591,14 @@ Tracker::Pulse Tracker::acquire(double hint) const {
             }
             if (prev != steps)
                 continue;
+            // Repeated dotted eighths resolving to a straight subdivision
+            // are a common syncopation. A string of isolated long gaps
+            // should still pay the full penalty.
+            for (int dotted : {3, 6}) {
+                if (frequencies[dotted] >= 2 && frequencies[dotted * 2 / 3] &&
+                    frequencies[dotted] + frequencies[dotted * 2 / 3] == n - 1)
+                    unusual *= .35;
+            }
             const double slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
             double tempo = 15 / slope;
             if (tempo < 74.5 || tempo > 220.5)
@@ -671,6 +610,8 @@ Tracker::Pulse Tracker::acquire(double hint) const {
             // across a boundary and spuriously halve the locked tempo.
             if (tempo <= 110 && unusual == 0 && tempo * std::sqrt(2.) < hint)
                 tempo *= 2;
+            else if (even && tempo >= 150 && tempo > hint * std::sqrt(2.))
+                tempo *= .5;
             const double origin = (sy - sx * slope) / n;
             const double mse = std::max(0., (syy - slope * sxy - origin * sy) * 1e6 / n);
             // Squared milliseconds. Favour a repeated subdivision over an
@@ -702,19 +643,35 @@ Tracker::Pulse Tracker::acquire(double hint) const {
     }
     // Let clear chugs in quickly. Fast runs, syncopation and loose timing
     // need more evidence before committing to a tempo for the whole jam.
+    const bool uncertainFast = !halfTime && best.tempo >= 150 && best.score > 180 && best.errorMs >= 4;
+    if (opening && count >= 6 && (count > 10 || uncertainFast || best.score > 305 || best.errorMs > 11)) {
+        double tempo = opening->resolve(at, count, hint, halfTime);
+        if (halfTime && tempo <= 110 && tempo * std::sqrt(2.) < hint)
+            tempo *= 2;
+        return {tempo, at[0], tempo > 0 && !halfTime ? Opening::division(at, count, tempo) : 1, true};
+    }
     if (!best.tempo || (best.notes < 6 && (!best.simple || best.errorMs > 8)) ||
         (best.notes < 8 && best.errorMs > (best.simple ? 10 : 6)) ||
         (best.notes < 10 && best.errorMs > 14))
         return {};
+    if (!halfTime && opening && best.simple && opening->detached() &&
+        best.tempo >= 150 && best.tempo > 1.2 * hint) {
+        // Exactly even, sparse chugs can fit two clocks equally well.
+        // Favor eighths over quarters, keeping fast picking and any
+        // explicitly fast reference intact.
+        double gap = (at[count - 1] - at[count - best.notes]) / (best.notes - 1);
+        if (gap * best.tempo >= 54)
+            best.tempo *= .5;
+    }
     return {clamp(best.tempo, 75., 220.), best.origin};
 }
 
-Tracker::Correction Tracker::follow(double position, double tempo, double scale) {
+Tracker::Correction Tracker::follow(double position, double tempo, double scale, bool loose) {
     // Keep an unwrapped musical position for each reliable pick. Changing
     // subdivision must not renumber beats two and four of an ongoing bar.
     const double tick = 15 / tempo;
     const double sec = at[count - 1];
-    if (!size) {
+    if (!size && !loose) {
         for (int i = std::max(0, count - 5); i < count - 1; ++i) {
             double pos = position - (sec - at[i]) / tick;
             if (std::abs(pos - std::round(pos)) < .25 &&
@@ -756,7 +713,7 @@ Tracker::Correction Tracker::follow(double position, double tempo, double scale)
         }
     }
     // Ignore isolated off-grid attacks for timing; they already got a kick.
-    if (scale < 1 && std::abs(phase) > .32 && gap < 1.65)
+    if ((loose || scale < 1) && std::abs(phase) > .32 && gap < 1.65)
         return {tempo, 0};
     if (std::abs(phase) > (chained ? .60 : .42) || (size && grid <= marks[size - 1].step))
         return {tempo, 0};
@@ -774,7 +731,7 @@ Tracker::Correction Tracker::follow(double position, double tempo, double scale)
     int n = 0;
     for (int i = size - 1; i >= 0; --i) {
         double x = grid - marks[i].step, y = sec - marks[i].time;
-        if (n >= 4 && y > 1.10)
+        if (n >= 4 && y > (loose ? 2.4 : 1.10))
             break;
         double w = 1 / (1 + y);
         sw += w;
@@ -785,16 +742,16 @@ Tracker::Correction Tracker::follow(double position, double tempo, double scale)
         ++n;
     }
     double change = 0;
-    if (n >= 3) {
+    if (n >= (loose ? 5 : 3)) {
         double slope = (sxy * sw - sx * sy) / (sxx * sw - sx * sx);
         double residual = (sy - slope * sx) / sw / tick;
         if (slope > tick * .78 && slope < tick * 1.28) {
             double drift = tick / slope - 1;
-            change = .32 * drift;
+            change = (loose ? .12 : .32) * drift;
             phase -= .35 * clamp(residual, -.20, .20);
         }
     }
-    if (size >= 3) {
+    if (size >= 3 && !loose) {
         auto a = marks[size-3], b = marks[size-2];
         double first = (b.time - a.time) / (b.step - a.step) / tick - 1;
         double second = (sec - b.time) / (grid - b.step) / tick - 1;
@@ -804,7 +761,7 @@ Tracker::Correction Tracker::follow(double position, double tempo, double scale)
             change -= .32 * slope;
     }
     change = clamp(change, -.038, .038);
-    return {clamp(tempo * (1 + change), 75 * scale, 220 * scale), .58 * phase};
+    return {clamp(tempo * (1 + change), 75 * scale, 220 * scale), (loose ? .19 : .58) * phase};
 }
 
 void Click::start(double sr, bool downbeat) {
@@ -876,10 +833,18 @@ void Jam::rearm() {
     changeStyle(verseStyle);
     click.release();
     step = 0;
+    followDivision = 1;
+    loose = false;
     triplet = -1;
     firstBar = 0;
     manualFill = view.fillQueued = false;
     tracker = {};
+    opening = {};
+    lastHand = -1;
+    feel = {};
+    view.feel = ADFeelRiff;
+    lastLift = -16;
+    openingAccent = false;
     phrase = {};
     view.lead = false;
     accents = {};
@@ -947,6 +912,9 @@ void Jam::set(ADParams params) {
         rearm();
     if (params.pedal != p.pedal) {
         phrase = {};
+        feel = {};
+        view.feel = ADFeelRiff;
+        openingAccent = false;
         view.lead = false;
         backingKick = lift = false;
         accents = {};
@@ -1058,7 +1026,7 @@ void Jam::startClock(double tempo, double origin) {
     running = true;
     step = std::max(0, int(std::round((now - origin) / period)));
     next = origin + step * period;
-    if (playingPhase() == Locked) {
+    if (playingPhase() == Locked || loose) {
         // Keep the first downbeat as the origin even for a late last stroke.
         if (next < now - .32 * period) {
             ++step;
@@ -1098,13 +1066,18 @@ void Jam::pick(float velocity) {
         view.phase = Following;
         return;
     }
+    if ((!running || entering) && !preview && p.sectionMode == 1) {
+        sections.start();
+        view.section = 1;
+    }
     if (p.tempoMode == FixedTempo || preview) {
         if (!running)
             startClock(p.bpm * tempoScale(), now);
         else if (entering) {
-            if (next > now && now - (next - period) <= .035 * sr) {
+            if (step % 16 != 0 && next > now && now - (next - period) <= .035 * sr) {
                 // Just behind the click, the previous step carried no kit.
                 // Play that step on entry while preserving all future beats.
+                // Keep a pickup before beat one out of the bar count.
                 --step;
                 next -= period;
             }
@@ -1119,27 +1092,44 @@ void Jam::pick(float velocity) {
         return;
     if (!running) {
         view.phase = Learning;
-        if (!tracker.count)
+        if (!tracker.count) {
             hit(Crash, .54f + .27f * p.energy);
+            lastHand = now;
+        }
     }
-    if (p.lockTempo) {
-        tracker.remember(now / sr);
-        auto pulse = tracker.acquire(p.bpm);
-        if (pulse.tempo > 0)
+    tracker.remember(now / sr);
+    if (!running) {
+        auto pulse = tracker.acquire(p.bpm, &opening, p.tempoMode == HalfTime);
+        if (pulse.tempo > 0) {
+            followDivision = pulse.division;
+            loose = pulse.loose;
+            if (loose) {
+                // Place the clock once, using the opening strokes as well
+                // as the first one. A pickup can anticipate the downbeat.
+                double tick = 15 * followDivision / (pulse.tempo * tempoScale());
+                double drift = 0;
+                for (int i = 1; i < tracker.count; ++i)
+                    drift += .22 * std::remainder(tracker.at[i] - pulse.origin - drift, tick);
+                double limit = std::min(.25 * tick, .036);
+                pulse.origin += clamp(.5 * drift, -limit, limit);
+            }
             startClock(pulse.tempo * tempoScale(), pulse.origin * sr);
+            if (sections.mode == 1) sections.seed(period);
+        } else if (tracker.count >= 5 && now - lastHand > .32 * sr && p.pedal == Smart) {
+            // Give a loose opening a light pulse under the player's hand
+            // before committing to a backbeat. No speculative clock reset.
+            hit(Hat, .41f + .23f * p.energy);
+            lastHand = now;
+        }
         return;
     }
-    tracker.pick(now / sr, p.bpm);
-    if (!running) {
-        if (tracker.count >= 3 && (now / sr - tracker.at[0]) >= .26 &&
-            (tracker.confidence == 2 || (tracker.count >= 5 && tracker.confidence)))
-            startClock(tracker.estimate * tempoScale(), tracker.at[0] * sr);
-    } else if (tracker.count >= 2) {
+    if (tracker.count >= 2) {
         double remaining = (next - now) / period;
-        auto update = tracker.follow(step - remaining, bpm, tempoScale());
-        bpm = update.tempo;
+        auto update = tracker.follow((step - remaining) / followDivision, bpm / followDivision,
+                                     tempoScale() / followDivision, loose);
+        bpm = update.tempo * followDivision;
         period = sr * 15 / bpm;
-        next = now + (remaining + update.phase) * period;
+        next = now + (remaining + update.phase * followDivision) * period;
         view.bpm = bpm;
     }
 }
@@ -1190,6 +1180,16 @@ void Jam::pickKick(float velocity) {
             power *= pos % 2 == 0 ? .98f : .87f;
         else if (pos % 4 != 0)
             power *= .94f;
+        // Keep the pick's timing, but give the downstrokes more weight
+        // than the intervening strums in a wall of open chords.
+        if (style < Rock && view.feel == ADFeelOpen && !anchor && !rapid)
+            power *= pos % 4 == 0 ? .92f : .78f;
+        // An isolated, light contact between subdivisions can be the
+        // pick scraping a string before the main stroke. Keep the hit
+        // immediate but make it a grace note. Protect fast chug runs.
+        if (style < Rock && velocity < .93f && lastInterval * sr > 1.25 * period &&
+            std::abs(where - std::round(where)) > .18)
+            power *= clamp(.65f + 1.75f * (velocity - .73f), .65f, 1.f);
     }
     hit(Kick, power);
     backingKick = false;
@@ -1254,7 +1254,7 @@ void Jam::leadKick(int i, int bar, float power, bool fill, bool backbeat) {
 }
 
 void Jam::smartKick(int i, int bar, float power, bool fill, bool backbeat) {
-    if (phrase.lead) {
+    if (phrase.lead && view.feel != ADFeelSpace) {
         leadKick(i, bar, power, fill, backbeat);
         return;
     }
@@ -1281,7 +1281,7 @@ void Jam::smartKick(int i, int bar, float power, bool fill, bool backbeat) {
         anchor = i % 4 == 0;
     bool support = since >= 1.55 && anchor;
     bool pickup = false;
-    if (since >= 2.5 && p.energy >= .42f && p.style != Breakdown) {
+    if (since >= 2.5 && p.energy >= .42f && p.style != Breakdown && view.feel != ADFeelSpace) {
         // Answer the first four bars with a different turnaround.
         static constexpr int pushes[] = {-1, 10, 6, 14, -1, 7, 2, 15};
         pickup = i == pushes[bar % 8] && !fillBar;
@@ -1289,7 +1289,7 @@ void Jam::smartKick(int i, int bar, float power, bool fill, bool backbeat) {
     // The second pedal can answer a spaced pair of strokes. Only add a
     // double where both recent gaps fit, with more options at high intensity.
     bool answer = false;
-    if (!phrase.ringingLow && since < 1.36 && gap >= 1.68 && prior >= 1.68 && step >= 4 &&
+    if (view.feel != ADFeelOpen && !phrase.ringingLow && since < 1.36 && gap >= 1.68 && prior >= 1.68 && step >= 4 &&
         p.energy >= .38f && p.style != Breakdown) {
         static constexpr int doubles[] = {9, 1, 9, 1, 3, 9, 1, 11};
         answer = i == doubles[bar % 8] || (p.energy > .74f && i == 15 && !fillBar) ||
@@ -1299,6 +1299,67 @@ void Jam::smartKick(int i, int bar, float power, bool fill, bool backbeat) {
         hit(Kick, power * (support ? .94f : answer ? .85f : .78f));
         backingKick = true;
     }
+}
+
+// Let a change of articulation move the drummer's hands before making
+// any decision about the form. Leave the snare and foot clocks alone.
+int Jam::color(int drum, int beat, int sub, int bar) {
+    if (!responding())
+        return drum;
+    bool quarter = sub == 0;
+    const bool heavy = p.style <= ReverseGallop || p.style == HardRock;
+    if (view.feel == ADFeelSpace) {
+        if (lift) return drum;
+        if (heavy) return quarter ? Hat : -1;
+        return drum == Crash || drum == Open ? Hat : drum;
+    }
+    if (drum == Crash || (drum == China && lift)) {
+        if (drum == Crash && step - lastLift < 8)
+            return view.feel == ADFeelMuted ? Hat : Ride;
+        lastLift = step;
+        openingAccent = false;
+        return drum;
+    }
+    if (view.feel == ADFeelOpen) {
+        if (openingAccent && (quarter || sub == 2)) {
+            openingAccent = false;
+            if (step - lastLift >= 8 && (heavy || p.style == Rock || p.style == Punk)) {
+                lastLift = step;
+                return Crash;
+            }
+        }
+        if (heavy) {
+            if (p.style == Breakdown)
+                return quarter ? (beat == 2 ? China : Ride) : -1;
+            if (drum >= 0)
+                return quarter && beat == 2 && p.energy > .55f ? Bell : Ride;
+        }
+        if (drum == Hat && quarter)
+            return p.style == Reggae || p.style == Funk ? Ride : Open;
+    }
+    if (!sections.chorus && (view.feel == ADFeelRiff || view.feel == ADFeelMuted) &&
+        (p.style == Breakdown || p.style == Metalcore || p.style == Groove)) {
+        // Answer an offbeat that keeps recurring next to a hole in the
+        // riff. A run of even eighths doesn't need an extra cymbal.
+        const int i = step % 16;
+        if (sub == 2 && p.energy > .5f && step - lastLift >= 8 && now - lastPick < 2.4 * period &&
+            accents[i] >= 4 && accents[i] >= 3 + std::min(accents[(i + 14) % 16], accents[(i + 2) % 16])) {
+            lastLift = step;
+            return p.style == Groove ? Open : China;
+        }
+        // Keep the ride for a genuine lift, even deep into a long verse.
+        if (drum == Ride || drum == Bell)
+            drum = quarter && p.style == Metalcore ? Open : Hat;
+        if (p.style == Breakdown && quarter && beat % 2)
+            drum = p.energy > .55f ? Open : Hat;
+    }
+    if (view.feel == ADFeelMuted && (p.style == Breakdown || p.style == Metalcore ||
+                                     p.style == Groove || p.style == Rock || p.style == HardRock)) {
+        if (p.style == Breakdown && quarter && beat == 2) return China;
+        if (drum >= 0)
+            return !quarter && beat == 3 && (bar & 1) && p.energy > .6f ? Open : Hat;
+    }
+    return drum;
 }
 
 int Jam::cymbal(int i, int bar) const {
@@ -1343,6 +1404,16 @@ int Jam::cymbal(int i, int bar) const {
     }
 }
 
+bool Jam::filling(int beat, int sub, int division) const {
+    if (beat != 3) return false;
+    if (manualFill) return true;
+    if (!fillBar || p.fills <= 0) return false;
+    // Leave a busy riff room to finish. Short fills answer the last
+    // backbeat and keep the full run available for a section cue or F.
+    bool busy = responding() && !sections.queued && (view.feel == ADFeelMuted || density > .75f);
+    return sub >= division - 2 || p.fills > (phrase.lead || busy ? .85f : .62f);
+}
+
 void Jam::playFill(int i, float power) {
     // Rotate actual fills, even if several phrase endings were skipped.
     // In short fills only the final two strokes play.
@@ -1367,9 +1438,19 @@ void Jam::grid() {
         next += period;
         return;
     }
-    if (i == 0) {
-        const bool changedSection = sections.downbeat(p.sectionMode, preview);
+    // A clear pulse can lock in the middle of the first bar. The rest
+    // of that bar is still useful for learning the verse.
+    if (i == 0 && sections.mode == 1 && sections.collecting < 0)
+        sections.seed(period);
+    const bool half = i == 8 && p.sectionMode == 1 && sections.mode == 1 &&
+                sections.collecting == 1 && sections.halfway(step / 16, gate, phrase.lead);
+    if (i == 0 || half) {
+        const bool changedSection = half || sections.downbeat(p.sectionMode, preview, gate, phrase.lead);
         const int wanted = sectionStyle(sections.chorus);
+        // The outgoing half-time bar has not had its snare yet. Carry it
+        // over the transition unless the new part already plays it here.
+        if (half && p.style == Breakdown && wanted != Breakdown && wanted != Reggae)
+            hit(Snare, .60f + .38f * p.energy);
         if (p.style != wanted || changedSection)
             changeStyle(wanted);
         if (changedSection)
@@ -1383,8 +1464,10 @@ void Jam::grid() {
         sections.decide(gate, phrase.lead);
         view.sectionQueued = sections.queued;
         view.learned = sections.learned != 0;
-    } else if (i % 4 == 0 && sections.mode == 1) {
+    }
+    if (i % 4 == 0 && sections.mode == 1 && sections.collecting >= 0) {
         sections.collecting = i / 4;
+        view.learned = sections.learned != 0;
     }
     const int bar = step / 16 - firstBar;
     if (p.style == Chugs) {
@@ -1398,7 +1481,10 @@ void Jam::grid() {
             for (auto &accent : accents)
                 if (accent)
                     --accent;
-            if (manualFill) lift = true;
+            if (manualFill) {
+                lift = true;
+                lastLift = -16;
+            }
             manualFill = false;
             fillBar = (bar % 2 == 1 && random() < p.fills * (bar % 4 == 3 ? 1.5f : .55f));
             if (fillBar)
@@ -1408,6 +1494,8 @@ void Jam::grid() {
             fillBar = true;
             fillIndex = (fillIndex + 1) % 4;
         }
+        if (i == 12 && responding() && view.feel == ADFeelSpace && !sections.queued)
+            fillBar = false;
         if (i == 12 && view.fillQueued) {
             view.fillQueued = false;
             manualFill = true;
@@ -1469,8 +1557,7 @@ void Jam::patternKick(int i, int bar, float power, bool fill) {
 void Jam::arrangedStep(int i, int bar) {
     const int division = p.style == Shuffle ? 3 : 4;
     const int beat = i / division, sub = i % division;
-    const bool fill = beat == 3 && (manualFill || (fillBar && p.fills > 0 &&
-        (sub >= division - 2 || p.fills > (phrase.lead ? .85f : .62f))));
+    const bool fill = filling(beat, sub, division);
     const float power = clamp(.53f + .39f * p.energy + .10f * strength + .045f * density, 0.f, 1.f);
     auto hand = patterns::hands(p.style, i, bar, phrase.lead, p.energy);
     if (sections.chorus && !phrase.lead) {
@@ -1507,19 +1594,16 @@ void Jam::arrangedStep(int i, int bar) {
     if (!fill) {
         const bool crash = (lift && sub == 0) || (i == 0 && bar % 4 == 0 && !phrase.lead &&
             p.style != NewWave && p.style != Funk && p.style != Shuffle && p.style != Reggae);
-        if (crash) {
-            hit(Crash, power * .97f);
-            lift = false;
-        } else if (hand.cymbal >= 0) {
-            hit(hand.cymbal, power * hand.accent * (phrase.lead ? .88f : 1.f));
-        }
+        int drum = color(crash ? Crash : hand.cymbal, beat, sub, bar);
+        if (drum >= 0)
+            hit(drum, power * (drum == Crash ? .97f : hand.accent * (phrase.lead ? .88f : 1.f)));
+        if (crash) lift = false;
     }
     patternKick(i, bar, power, fill);
 }
 
 void Jam::drumStep(int i, int bar) {
-    const bool fill = i >= 12 && (manualFill || (fillBar && p.fills > 0 &&
-                      (i >= 14 || p.fills > (phrase.lead ? .85f : .62f))));
+    const bool fill = filling(i / 4, i % 4, 4);
     float power = clamp(.46f + .39f * p.energy + .13f * strength + .09f * density, 0.f, 1.f);
     bool quarter = i % 4 == 0, eighth = i % 2 == 0;
     bool backbeat = i == 4 || i == 12;
@@ -1544,6 +1628,7 @@ void Jam::drumStep(int i, int bar) {
             if (quarter && cym == Ride) cym = Bell;
             if (i == 0) cym = Crash;
         }
+        cym = color(cym, i / 4, i % 4, bar);
         if (cym >= 0) {
             const float weight = cym == Crash || cym == China ? .98f : quarter ? .92f : .72f;
             hit(cym, power * weight * (phrase.lead ? .88f : 1.f));
@@ -1619,6 +1704,16 @@ void Jam::render(float x, float &left, float &right, float &drumL, float &drumR,
         float velocity = detector.tick(x, gate);
         if (velocity > 0)
             pick(velocity);
+        if (view.phase == Learning)
+            opening.sample(x, sr);
+        if (p.pedal == Smart && p.style != Chugs && view.phase != Waiting && view.phase != CountingIn) {
+            const auto tone = detector.newTone() ? detector.tone() : Tone{};
+            feel.update(x, tone.low, tone.power, before != view.picks, sr, gate);
+            if (view.feel != feel.state) {
+                view.feel = feel.state;
+                openingAccent = running && !phrase.lead && view.feel == ADFeelOpen;
+            }
+        }
         if (p.pedal == Smart && p.style != Chugs && detector.newTone())
             phrase.measure(detector.tone(), (now - lastPick) / sr);
         if (phrase.lead && detector.newTone() && kickStyle() < Rock && phrase.bassAttack(detector.tone(), gate) &&
@@ -1631,9 +1726,11 @@ void Jam::render(float x, float &left, float &right, float &drumL, float &drumR,
         if (detector.level() > gate * 1.4f)
             lastSignal = now;
         const bool held = running && view.phase != Tracking;
+        // A slow opening may leave a whole beat of silence between
+        // attacks. Don't discard it before the first tempo decision.
         if (!held && view.phase != Waiting &&
-            (now - lastSignal > sr * (running ? clamp(99. / bpm, .56, .84) : .91) ||
-             (!phrase.lead && now - lastPick > sr * (slowPulse() && density > .30f ? .92 : 3.5))))
+            (now - lastSignal > sr * (running ? clamp(99. / bpm, .56, .84) : 1.8) ||
+             (!phrase.lead && now - lastPick > sr * (running && slowPulse() && density > .30f ? .92 : 3.5))))
             rearm();
     }
     if (running) {
@@ -1645,13 +1742,17 @@ void Jam::render(float x, float &left, float &right, float &drumL, float &drumR,
         }
         if (now >= next)
             grid();
-        if (sections.mode == 1 && before != view.picks)
-            sections.attack(int(std::round(step - (next - now) / period)) & 15);
-        if (sections.collecting >= 0) {
-            const auto tone = detector.newTone() ? detector.tone() : Tone{};
-            sections.observe(x, tone.low, tone.power);
-        }
         view.progress = float(std::fmod(step - (next - now) / period + 16, 16) / 16.);
+    }
+    if (sections.mode == 1) {
+        if (before != view.picks) {
+            int slot = running ? int(std::round(step - (next - now) / period)) & 15 : 0;
+            sections.attack(slot);
+            view.learned = sections.learned != 0;
+        }
+        const auto tone = detector.newTone() ? detector.tone() : Tone{};
+        bool heldLow = phrase.ringingLow && tone.power > gate * gate * .2 && now - lastPick >= .36 * sr;
+        sections.observe(x, tone.low, tone.power, heldLow);
     }
     for (auto &q : pending)
         if (q.due >= 0 && q.due <= now) {

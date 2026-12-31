@@ -63,6 +63,7 @@ class ClipTap {
         // A style change may be waiting for the next bar. Capture what was heard.
         block.style = state.style;
         block.section = state.section;
+        block.feel = state.feel;
         block.pedal = state.style == Chugs ? Follow : params.pedal;
         block.bar = state.bar;
         block.lead = state.lead;

@@ -387,6 +387,100 @@ void sections() {
     assert(!a.jam.view.section && !a.jam.view.sectionQueued && !a.jam.view.learned);
     puts("Verse/chorus: 4/8/16 bars, input dynamics, density, sustain, high lead, rest, reset and return passed.");
 }
+
+void reactiveHands() {
+    for (int sr : {44100, 48000, 96000}) {
+        Run a(Groove, false, sr);
+        a.p.pedal = Smart;
+        a.jam.set(a.p);
+        a.play(2, .16, 8, 38);
+        assert(a.jam.view.feel == ADFeelMuted);
+        auto rides = a.jam.view.hits[Ride] + a.jam.view.hits[Bell];
+        a.play(2, .18, 4, 2.2, 170);
+        assert(a.jam.view.feel == ADFeelOpen);
+        assert(a.jam.view.hits[Ride] + a.jam.view.hits[Bell] > rides);
+        a.play(1, 0);
+        assert(a.jam.view.feel == ADFeelSpace);
+        a.play(1, .14, 8, 35);
+        assert(a.jam.view.feel == ADFeelMuted);
+        assert(!a.jam.view.section && a.jam.view.style == Groove);
+        for (int i = 1; i < 24; i += 2) assert(a.has(Snare, i, 70));
+        a.clock();
+        a.jam.rearm();
+        assert(a.jam.view.feel == ADFeelRiff);
+    }
+    puts("Smart changed hands inside one groove and retained the snares through silence.");
+}
+
+void livePhrases() {
+    // A clear lift at the start of a phrase can enter on beat three.
+    // Retain the outgoing half-time snare even when the incoming style
+    // has a different backbeat. Count bars from the guitar, not the click.
+    Run a(Breakdown);
+    a.p.sectionMode = 1;
+    a.p.chorusStyle = Groove;
+    a.jam.set(a.p);
+    a.play(1);
+    assert(a.jam.view.learned);
+    a.play(3);
+    a.play(4, .21, 8, 4);
+    a.play(3);
+    assert(a.bars[4].section == 1 && a.bars[5].section == 2);
+    assert(a.has(Snare, 18, 70) && a.has(Snare, 19, 70));
+    assert(a.has(Snare, 34, 70) && a.bars[9].section == 1);
+    a.clock();
+
+    // Sparse strumming above the bass range can teach a verse too.
+    Run b(Rock);
+    b.p.sectionMode = 1;
+    b.jam.set(b.p);
+    b.play(1, .11, 2, 6, 320);
+    assert(b.jam.view.learned && b.jam.view.section == 1);
+    b.play(2, 0);
+    b.play(2, .18, 4, 2, 320);
+    assert(b.jam.view.section == 1 && !b.jam.view.sectionQueued);
+    puts("Early verse learning, half-bar handover and sparse high notes passed.");
+}
+
+void phrasing() {
+    for (unsigned mask : {0x1051u, 0x5555u}) {
+        Run a(Breakdown);
+        a.p.pedal = Smart;
+        a.jam.set(a.p);
+        a.play(5, .14, 16, 29, 73, mask);
+        bool answered = false;
+        for (int bar = 1; bar < 5; ++bar) {
+            answered |= a.has(China, bar * 4 + 1.5);
+            assert(a.has(Snare, bar * 4 + 2, 70));
+        }
+        assert(answered == (mask == 0x1051));
+    }
+    Run b(HardRock);
+    b.p.pedal = Smart;
+    b.p.fills = 1;
+    b.jam.set(b.p);
+    b.play(1);
+    b.until(10);
+    assert(b.jam.view.feel == ADFeelSpace);
+    for (auto h : b.hits)
+        if (h.frame > 6 * b.beat) assert(h.drum < High || h.drum > Floor);
+    b.jam.cueFill();
+    b.until(13);
+    assert(b.has(Floor, 11.75) && b.has(Crash, 12));
+
+    // A turnaround contains two galloping beats. The rest of that bar
+    // resolves to the riff and must not trigger a new part.
+    Run c(Groove);
+    c.p.sectionMode = 1;
+    c.p.chorusStyle = Thrash;
+    c.jam.set(c.p);
+    c.play(4, .14, 16, 29, 73, 0x1515);
+    c.play(1, .10, 16, 29, 73, 0x0177);
+    assert(!c.jam.view.sectionQueued);
+    c.play(1, .14, 16, 29, 73, 0x1515);
+    assert(c.jam.view.section == 1 && c.jam.view.style == Groove);
+    puts("Repeated accents, manual fills through rests and short turnarounds passed.");
+}
 }
 
 int main() {
@@ -397,4 +491,7 @@ int main() {
     fills();
     sections();
     lockedSections();
+    reactiveHands();
+    livePhrases();
+    phrasing();
 }

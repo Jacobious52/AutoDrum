@@ -163,7 +163,7 @@ struct HelpView: View {
       )
       row(
         "3   Lock in a groove   ·   Space",
-        "Try Half-time and Smart. Start Jam and play four to eight steady chugs. Lock tempo keeps time through rests. Press R to start over or Space to stop."
+        "Start Jam with Auto and Smart. Play a repeating riff. Lock tempo keeps time through rests. Use ÷2 or ×2 to correct the tempo, R to restart or Space to stop."
       )
       row(
         "4   Play to a click",
@@ -171,7 +171,7 @@ struct HelpView: View {
       )
       row(
         "5   Switch sections hands-free",
-        "Choose Auto sections → Listen. Play a steady verse, open up for the chorus, then return to the riff. Or alternate every 4, 8 or 16 bars. Press F to cue a fill."
+        "Smart reacts to mutes and ringing chords. For bigger changes, choose Auto sections → Listen. Play a riff, open up for the chorus and return to the riff. Press F to cue a fill."
       )
       row(
         "6   Record audio or video",
@@ -181,7 +181,7 @@ struct HelpView: View {
         Text("Forge uses CC0 hits from Big Rusty Drums by Karoryfer Samples.").font(.caption)
           .foregroundStyle(Color.muted)
         Spacer()
-        Button("Done") { s.showHelp = false }.keyboardShortcut(.defaultAction)
+        Button("Done") { s.showHelp = false }.buttonStyle(Tile()).keyboardShortcut(.defaultAction)
       }
     }.padding(28).frame(width: 510).preferredColorScheme(.dark).tint(Color.ember)
   }

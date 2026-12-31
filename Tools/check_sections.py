@@ -9,15 +9,16 @@ import ctypes as ct
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from check_di import RATE, SOURCE, ROOT, samples, riff
+from check_low import phrase
 
 
-def replay(track, tempo):
+def replay(track, tempo, *, beats=False):
     data = np.ascontiguousarray(track, dtype='f4')
     out = np.empty(256, dtype='i4')
     n = run(data.ctypes.data, len(data), RATE, tempo, out.ctypes.data, len(out))
     if n < 0:
         raise RuntimeError('Clock or chorus routing failed')
-    return ''.join('C' if value == 2 else 'V' for value in out[:n])
+    return ''.join('C' if value == 2 else 'V' for value in out[:n:(1 if beats else 4)])
 
 
 def transitions(case):
@@ -79,7 +80,33 @@ def varied(case):
     return replay(np.concatenate(parts), bpm)
 
 
+def low_line(case):
+    # Establish the verse for four full bars so Listen is free to switch
+    # under the solo. Stop just before the returning double-kick passage.
+    x, begin, end, _ = phrase(*case)
+    head = round(.24 * RATE) - 200
+    bar = x[head:head + round(RATE * 240 / 136)]
+    line = x[round(begin * RATE) - 200:round(end * RATE) - 200]
+    heard = replay(np.concatenate([x[:head], np.tile(bar, 4), line]), 136, beats=True)
+    return len(heard) >= 17 and 'C' not in heard
+
+
 def exercise(workers, describe, extended):
+    # Include a solo played in quarters at the tempo of the backing riff
+    # and slower lines whose first two notes sound like opening chords.
+    gaps = (.100, .137, .186, .22, .297)
+    if extended:
+        gaps = (.095, .115, .140, .194, .214, .25, .28, .312, .344, .375, .40,
+                .426, 60 / 136, .47, .52, .61, .71, 120 / 136)
+    seed = 2791 if extended else 1417
+    leads = [(split, kind, gap, level, seed + (split == 'test') * 882 + i * 15 + j)
+             for split in ('val', 'test') for kind in ('low', 'repeat', 'descend')
+             for i, gap in enumerate(gaps)
+             for j, level in enumerate((.08, .16, .26))]
+    stable = sum(workers.map(low_line, leads))
+    print(f'Low-string leads stayed in the verse on {stable}/{len(leads)} takes.', flush=True)
+    if not describe:
+        assert stable >= .95 * len(leads)
     tempos = (85, 108, 137, 164, 178, 195) if extended else (90, 120, 150, 180)
     seeds = range(779, 786) if extended else range(5)
     for kind in ('steady', 'ties', 'louder', 'double', 'forward', 'reverse', 'to reverse', 'to forward', 'chords'):
@@ -108,7 +135,7 @@ if __name__ == '__main__':
     parser.add_argument('--extended', action='store_true',
                         help='Use a second set of seeds and six tempos from 85 to 195 BPM')
     args = parser.parse_args()
-    run = ct.CDLL(str((ROOT / 'engine.dylib').resolve())).replaySections
+    run = ct.CDLL(str((ROOT / 'engine.dylib').resolve())).replaySectionBeats
     run.argtypes = (ct.c_void_p, ct.c_int, ct.c_int, ct.c_float, ct.c_void_p, ct.c_int)
     run.restype = ct.c_int
     with ThreadPoolExecutor(max_workers=4) as workers:

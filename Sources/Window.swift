@@ -121,11 +121,22 @@ struct DrummerPanel: View {
   @ObservedObject var s: Studio
   var compact = false
   @LocalState var drag: Double? = nil
+  private func tempoButton(_ title: String, _ factor: Double, _ hint: String) -> some View {
+    let enabled = (37.5...260).contains(s.tempoToScale * factor)
+    return Button { s.scaleTempo(factor) } label: {
+      Text(title).font(.system(size: 12, weight: .semibold)).frame(width: 32, height: 24)
+        .background(Color(0x34363a), in: RoundedRectangle(cornerRadius: 5))
+    }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
+      .help(hint + " and hold it in Fixed without restarting the jam.")
+      .accessibilityLabel(hint)
+  }
   var tempo: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack {
         LabelCaps("Tempo")
         Spacer()
+        tempoButton("÷2", 0.5, "Halve the tempo")
+        tempoButton("×2", 2, "Double the tempo")
         Button(action: s.tap) {
           Text("Tap").font(.system(size: 12, weight: .semibold)).padding(.horizontal, 11).frame(
             height: 24
@@ -150,7 +161,7 @@ struct DrummerPanel: View {
       }.frame(height: 47)
       Switcher(names: ["Auto", "Half-time", "Fixed"], index: $s.tempoChoice)
         .help(
-          "Auto learns the tempo. Half-time learns at half that BPM. Fixed uses the chosen BPM or holds the current tempo mid-jam."
+          "Auto listens for a repeating pulse. Half-time favors a slower beat. Fixed holds your chosen BPM. Use ÷2 or ×2 to correct a double or half reading."
         )
       Group {
         if s.settings.fixed {
@@ -188,7 +199,7 @@ struct DrummerPanel: View {
         )
         .disabled(s.settings.kicksOnly)
         .help(
-          "Follow matches every pick. Smart follows chugs in metal and accents the part in other styles. 16ths runs double kick. Band plays the style’s own kick pattern."
+          "Smart responds to mutes, ringing chords, rests and leads. Follow matches every pick. 16ths runs double kick. Band plays the style’s own kick pattern."
         )
         Group {
           if s.settings.kicksOnly || s.settings.pedal == 0 {
@@ -199,14 +210,13 @@ struct DrummerPanel: View {
             Text("Plays the style’s kick pattern")
           } else if s.playing && !s.countIn && s.meters.tempo > 0 {
             HStack(spacing: 6) {
-              Circle().fill(s.meters.lead ? Color.signal : Color.ember).frame(width: 6, height: 6)
-              Text(s.meters.lead ? "Lead · Holding the groove" :
-                     s.audibleStyle.followsPart ? "Rhythm · Matching accents" : "Rhythm · Following chugs")
-                .foregroundStyle(s.meters.lead ? Color.signal : Color.paper)
+              let lifted = s.meters.feel != ADFeelSpace && (s.meters.lead || s.meters.feel == ADFeelOpen)
+              Circle().fill(lifted ? Color.signal : Color.ember).frame(width: 6, height: 6)
+              Text(s.playingFeel).foregroundStyle(lifted ? Color.signal : Color.paper)
             }
           } else {
             Text(s.audibleStyle.followsPart ? "Accents the groove with your picks" :
-                 "Follows chugs · Backs off for leads")
+                 "Follows chugs, chords and leads")
           }
         }
         .font(.system(size: 12)).foregroundStyle(Color.muted)
@@ -227,11 +237,16 @@ struct Stage: View {
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 8) {
-        LabelCaps("Forge", .paper)
-        Text("/").foregroundStyle(Color(0x61646a))
-        LabelCaps("Acoustic kit").lineLimit(1)
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 8) {
+            LabelCaps("Forge", .paper)
+            Text("/").foregroundStyle(Color(0x61646a))
+            LabelCaps("Acoustic kit")
+          }.fixedSize()
+          LabelCaps("Forge", .paper)
+        }
         Spacer(minLength: 4)
-        SectionButton(s: s)
+        SectionButton(s: s).fixedSize()
         Button {
           s.showMixer.toggle()
         } label: {

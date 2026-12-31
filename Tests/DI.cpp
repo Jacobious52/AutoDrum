@@ -99,9 +99,9 @@ extern "C" int replayDI(const float *audio, int frames, int rate, const float *s
                                  defaults.energy);
 }
 
-// Return the section actually heard at each downbeat. The test supplies
-// the reference tempo, with no section boundaries or loudness hints.
-extern "C" int replaySections(const float *audio, int frames, int rate, float bpm, int *bars, int capacity) {
+// Capture every beat so a change halfway through the last bar cannot hide
+// in the downbeat report. Only the reference tempo is supplied to Jam.
+extern "C" int replaySectionBeats(const float *audio, int frames, int rate, float bpm, int *beats, int capacity) {
     auto p = defaults;
     p.tempoMode = FixedTempo;
     p.metronome = p.monitor = 0;
@@ -114,13 +114,15 @@ extern "C" int replaySections(const float *audio, int frames, int rate, float bp
     jam.set(p);
     int n = 0;
     for (int i = 0; i < frames; ++i) {
-        const auto before = jam.view.bar;
+        const auto before = jam.view.beat;
         float l, r, dl, dr;
         jam.render(audio[i], l, r, dl, dr);
-        if (jam.view.bar == before) continue;
-        if (n >= capacity || jam.view.style != (jam.view.section == 2 ? British : Rock))
+        if (jam.view.beat == before) continue;
+        if (n >= capacity || jam.view.beat != n % 4 || jam.view.bar != n / 4 + 1 ||
+            jam.view.style != (jam.view.section == 2 ? British : Rock) ||
+            (n % 2 && beats[n-1] != jam.view.section))
             return -1;
-        bars[n++] = jam.view.section;
+        beats[n++] = jam.view.section;
     }
     return n;
 }

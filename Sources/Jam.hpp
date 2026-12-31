@@ -1,5 +1,7 @@
 #pragma once
 #include "Bridge.h"
+#include "Feel.hpp"
+#include "Opening.hpp"
 #include "Sections.hpp"
 #include <algorithm>
 #include <array>
@@ -140,22 +142,19 @@ class GuitarPhrase {
 };
 
 struct Tracker {
-    static constexpr int capacity = 20;
+    static constexpr int capacity = 28;
     double at[capacity]{};
     int count = 0;
-    double estimate = 0;
-    int confidence = 0;
     void remember(double sec);
-    void pick(double sec, double hint);
-    struct Pulse { double tempo = 0, origin = 0; };
-    Pulse acquire(double hint) const;
+    struct Pulse { double tempo = 0, origin = 0; int division = 1; bool loose = false; };
+    Pulse acquire(double hint, const Opening *opening = nullptr, bool halfTime = false) const;
     // Project the next clock update in sixteenth notes, retaining the
     // existing beat numbering even through a run of shorter notes.
     struct Correction { double tempo, phase; };
     struct Mark { double time, step; };
     std::array<Mark, 10> marks{};
     int size = 0;
-    Correction follow(double position, double tempo, double scale);
+    Correction follow(double position, double tempo, double scale, bool loose);
 };
 
 // A short, accented count-in heard only on the monitor output.
@@ -210,12 +209,22 @@ class Jam {
     Detector detector;
     GuitarPhrase phrase;
     Tracker tracker;
+    Opening opening;
+    int64_t lastHand = -1;
     Click click;
     const Kit *kit = nullptr;
     Observer *observer = nullptr;
     double sr = 48000, next = 0, period = 0, bpm = 0;
     int64_t now = 0, lastPick = -1000000, lastKick = -1000000, lastSignal = 0;
     int step = 0, firstBar = 0, verseStyle = Metalcore;
+    Feel feel;
+    int lastLift = -16;
+    bool openingAccent = false;
+    bool responding() const {
+        return !preview && p.pedal == Smart && (!phrase.lead || view.feel == ADFeelSpace);
+    }
+    int followDivision = 1;
+    bool loose = false;
     Sections sections;
     // A triplet pulse can fall between the clock's straight sixteenths.
     int triplet = -1;
@@ -232,7 +241,7 @@ class Jam {
         return !preview && p.style != Chugs && p.tempoMode == FixedTempo && p.metronome;
     }
     double tempoScale() const { return p.tempoMode == HalfTime ? .5 : 1.; }
-    bool slowPulse() const { return p.tempoMode == HalfTime || (p.tempoMode == FixedTempo && bpm < 100); }
+    bool slowPulse() const { return p.tempoMode == HalfTime || (bpm > 0 && bpm < 100); }
     double lastInterval = 0, priorInterval = 0;
     float density = 0, strength = .65f, gate = .01f;
     float mixG = 0, mixD = 0, monitorClean = 0, monitorDrive = 0, mixWet = 0, smooth = 0;
@@ -253,6 +262,8 @@ class Jam {
     void leadKick(int i, int bar, float power, bool fill, bool backbeat);
     void smartKick(int i, int bar, float power, bool fill, bool backbeat);
     int cymbal(int i, int bar) const;
+    int color(int drum, int beat, int sub, int bar);
+    bool filling(int beat, int sub, int division) const;
     void playFill(int i, float power);
     void arrangedStep(int i, int bar);
     void drumStep(int i, int bar);
@@ -266,6 +277,7 @@ class Jam {
     struct Readout {
         int phase = Waiting, beat = -1, bar = 0, style = Metalcore;
         int section = 0, sectionBars = 0;
+        int feel = ADFeelRiff;
         bool sectionQueued = false, learned = false;
         bool lead = false, fillQueued = false;
         float bpm = 0, progress = 0;

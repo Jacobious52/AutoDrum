@@ -12,11 +12,11 @@ private struct SectionOptions: View {
   private var instructions: String {
     switch s.settings.sections {
     case 1:
-      return "Play a steady verse first. A louder, busier or more open riff can bring in the chorus. Return to your opening feel to bring the verse back. Rests keep the current part."
+      return "Start with your main riff. Open up into chords, dig in or change the picking pattern for a chorus. Return to your riff to bring the verse back. Smart reacts between changes."
     case 4, 8, 16:
       return "Alternate verse and chorus every \(s.settings.sections) bars. The first full bar of drums starts the count. The click stays out of it."
     default:
-      return "Keep one groove, or choose Listen to let your guitar cue the changes. Choose a bar count for a regular verse and chorus."
+      return "Smart still reacts to your playing in one style. Choose Listen for guitar-led changes, or a bar count for a regular verse and chorus."
     }
   }
   var body: some View {
@@ -44,7 +44,7 @@ private struct SectionOptions: View {
           }
         }
       }
-      Text("Choose the verse in Drummer. Auto pairs it with a chorus. You can also pick a style or lift the cymbals in the same groove. The tempo and kick setting stay the same.")
+      Text("Auto pairs the verse with a chorus. Choose Same style for a lift that keeps the backbeat. Section changes keep your tempo and kick setting.")
         .font(.system(size: 12.5)).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 9) {
         if !s.playing {
@@ -52,7 +52,7 @@ private struct SectionOptions: View {
             Label(s.mode == .preview ? "End Preview" : "Preview", systemImage: "headphones")
           }.buttonStyle(Tile(active: s.mode == .preview)).disabled(s.requesting)
         }
-        Text(s.playing ? "Changes take effect on beat one." :
+        Text(s.playing ? (s.settings.sections == 1 ? "Listen changes parts on beat one or three." : "Changes take effect on beat one.") :
                s.settings.sections == 1 ? "Preview demonstrates four bars of each part." : "Preview uses the current tempo.")
           .font(.system(size: 12)).foregroundStyle(Color.muted)
           .fixedSize(horizontal: false, vertical: true)
@@ -78,7 +78,7 @@ struct SectionButton: View {
       return chorus ? "Chorus → Verse" : "Verse → Chorus"
     }
     if s.settings.sections == 1 && s.playing {
-      return s.meters.learned ? part + " · Listen" : "Learning verse"
+      return s.meters.learned ? part + " · Listen" : "Learning riff"
     }
     let length = s.settings.sections == 1 ? 4 : s.settings.sections
     return "\(part) · \(s.meters.sectionBars)/\(length)"
